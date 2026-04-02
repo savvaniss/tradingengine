@@ -48,7 +48,13 @@ docker compose up --build
 make check
 ```
 
-4. Run infrastructure bootstrap (dry run):
+4. Generate local Terraform plans for all environments:
+
+```bash
+make terraform-plan
+```
+
+5. Run infrastructure bootstrap (dry run):
 
 ```bash
 ./scripts/bootstrap/bootstrap.sh --subscription-id <subscription-id> --dry-run
@@ -61,6 +67,14 @@ make check
 - `docs/testing/test-strategy.md`: quality and validation strategy
 - `docs/runbooks`: operational incident playbooks
 - `docs/adr`: architecture decision records
+
+## Terraform Environment Inputs
+
+- `infra/terraform/environments/dev/dev.auto.tfvars`
+- `infra/terraform/environments/stage/stage.auto.tfvars`
+- `infra/terraform/environments/prod/prod.auto.tfvars`
+
+Use stage for AKS version pin rehearsal, then promote the same `kubernetes_version` to prod.
 
 ## Implemented Runtime Slice
 

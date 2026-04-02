@@ -45,6 +45,11 @@ Required in CI before plan/apply:
 - `tfsec` or `checkov`
 - drift detection in scheduled pipeline
 
+CI plan artifact behavior:
+- GitHub Actions and Azure DevOps run plan jobs for `dev`, `stage`, and `prod`.
+- If ARM credentials are missing, plan steps are skipped and a skip marker artifact is published.
+- With credentials configured, environment `tfplan` artifacts are published for review.
+
 ## Provider Baseline
 
 - Environments are pinned to `hashicorp/azurerm ~> 4.46` for AVM compatibility.
@@ -65,6 +70,25 @@ Environment stacks expose and wire the following AKS controls through `infra/ter
 Recommended baseline:
 - `prod`: private cluster enabled
 - `dev`/`stage`: public API with optional authorized IP ranges during migration
+
+## Environment tfvars Baseline
+
+Each environment now defines an `*.auto.tfvars` baseline:
+- `infra/terraform/environments/dev/dev.auto.tfvars`
+- `infra/terraform/environments/stage/stage.auto.tfvars`
+- `infra/terraform/environments/prod/prod.auto.tfvars`
+
+Version pinning strategy:
+1. Keep `kubernetes_version = null` by default for passive baseline initialization.
+2. Pin version in `stage` first (for example `1.30.5`) and validate plan/apply.
+3. Promote the same pin to `prod` during approved windows.
+
+Production API hardening:
+- Replace placeholder `api_server_authorized_ip_ranges` entries with real trusted CIDRs.
+- Keep `private_cluster_enabled = true` in production unless emergency access policy requires temporary override.
+
+Local plan command:
+- `make terraform-plan`
 
 ## Module Strategy
 

@@ -223,6 +223,8 @@ Next required action:
 1. Use generated service connection manifest under $BOOTSTRAP_OUTPUT_DIR and finalize workload identity federation.
 2. Grant role assignments for Terraform state and target subscriptions.
 3. Configure environment approvals in Azure DevOps.
+4. Review and update environment tfvars under infra/terraform/environments/*/*.auto.tfvars.
+5. Replace production placeholder API CIDRs before running terraform plan/apply.
 
 The script is idempotent and safe to rerun.
 EOF
