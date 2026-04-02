@@ -26,6 +26,7 @@ class ControlPlaneState:
     on_pause: Callable[[str], None] | None = None
     on_resume: Callable[[str], None] | None = None
     on_emergency_stop: Callable[[], None] | None = None
+    telemetry_provider: Callable[[], dict[str, object]] | None = None
 
     @staticmethod
     def load(path: Path, event_publisher: EventPublisher | None = None) -> "ControlPlaneState":
@@ -203,6 +204,10 @@ def _build_handler(state: ControlPlaneState) -> type[BaseHTTPRequestHandler]:
                 return
             if self.path == "/strategies":
                 self._respond(200, state.strategies_payload())
+                return
+            if self.path == "/telemetry":
+                payload = state.telemetry_provider() if state.telemetry_provider is not None else {}
+                self._respond(200, payload)
                 return
             self._respond(404, {"error": "not_found"})
 

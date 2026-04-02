@@ -13,6 +13,7 @@ from .market_feed import consume_market_prices
 from .signal_execution import SignalExecutionConfig, execute_signals
 from .schema_runtime import RuntimeEventValidator
 from .strategy_supervisor import StrategySupervisor, make_deterministic_signal
+from .telemetry import RuntimeTelemetry
 from .risk import PreTradeRiskConfig
 
 
@@ -63,6 +64,8 @@ def main() -> None:
         )
 
         state = ControlPlaneState.load(args.state_file, event_publisher=publisher)
+        telemetry = RuntimeTelemetry()
+        state.telemetry_provider = telemetry.snapshot
         state.on_pause = supervisor.pause_strategy
         state.on_resume = supervisor.resume_strategy
         state.on_emergency_stop = supervisor.emergency_stop
@@ -85,9 +88,11 @@ def main() -> None:
                 batch = consume_market_prices(bus, topic=args.market_topic, offset=offset)
                 offset = batch.next_offset
                 if batch.prices_by_symbol:
+                    telemetry.update_market_prices(batch.prices_by_symbol)
                     signals = supervisor.run_cycle(batch.prices_by_symbol)
+                    telemetry.add_signals(len(signals))
                     if args.execution_enabled and signals:
-                        execute_signals(
+                        outcomes = execute_signals(
                             signals=signals,
                             adapter=execution_adapter,
                             risk_config=execution_risk,
@@ -95,6 +100,10 @@ def main() -> None:
                             event_publisher=publisher,
                             config=execution_cfg,
                         )
+                        attempts = len(outcomes)
+                        accepted = sum(1 for item in outcomes if item.accepted)
+                        blocked = attempts - accepted
+                        telemetry.add_execution_outcomes(attempts, accepted, blocked)
                 time.sleep(args.strategy_loop_interval)
 
         thread = None

@@ -35,6 +35,10 @@ def test_control_plane_http_endpoints_roundtrip() -> None:
         assert code == 200
         assert health["status"] == "ok"
 
+        code, telemetry = _json_get(f"{base}/telemetry")
+        assert code == 200
+        assert isinstance(telemetry, dict)
+
         code, paused = _json_post(f"{base}/strategies/alpha/pause")
         assert code == 202
         assert paused["accepted"] is True
@@ -70,5 +74,20 @@ def test_control_plane_http_not_found() -> None:
             assert False, "expected HTTPError"
         except HTTPError as exc:
             assert exc.code == 404
+    finally:
+        server.stop()
+
+
+def test_control_plane_http_telemetry_provider() -> None:
+    state = ControlPlaneState()
+    state.telemetry_provider = lambda: {"signal_count": 12}
+    server = start_control_plane_server(state, host="127.0.0.1", port=0)
+    host, port = server.server.server_address
+    base = f"http://{host}:{port}"
+
+    try:
+        code, payload = _json_get(f"{base}/telemetry")
+        assert code == 200
+        assert payload["signal_count"] == 12
     finally:
         server.stop()
