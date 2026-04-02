@@ -30,6 +30,7 @@ class ControlPlaneState:
     telemetry_provider: Callable[[], dict[str, object]] | None = None
     telemetry_history_provider: Callable[[int], list[dict[str, object]]] | None = None
     telemetry_analytics_provider: Callable[[int], dict[str, object]] | None = None
+    recorded_backtest_runner: Callable[[str, int, int, float], dict[str, object]] | None = None
 
     @staticmethod
     def load(path: Path, event_publisher: EventPublisher | None = None) -> "ControlPlaneState":
@@ -239,6 +240,21 @@ def _build_handler(state: ControlPlaneState) -> type[BaseHTTPRequestHandler]:
                 )
                 self._respond(200, payload)
                 return
+            if path == "/backtests/recorded":
+                if state.recorded_backtest_runner is None:
+                    self._respond(503, {"error": "backtest_runner_unavailable"})
+                    return
+                try:
+                    symbol = _query_required_str(query, "symbol")
+                    start_ms = _query_required_int(query, "start_ms")
+                    end_ms = _query_required_int(query, "end_ms")
+                    initial_cash = _query_required_float(query, "initial_cash")
+                    payload = state.recorded_backtest_runner(symbol, start_ms, end_ms, initial_cash)
+                    self._respond(200, payload)
+                    return
+                except ValueError as exc:
+                    self._respond(400, {"error": "bad_request", "detail": str(exc)})
+                    return
             self._respond(404, {"error": "not_found"})
 
         def do_POST(self) -> None:  # noqa: N802
@@ -285,3 +301,26 @@ def _query_limit(query: dict[str, list[str]]) -> int:
     except ValueError:
         return 200
     return min(max(parsed, 1), 10000)
+
+
+def _query_required_str(query: dict[str, list[str]], key: str) -> str:
+    values = query.get(key)
+    if not values or not values[0].strip():
+        raise ValueError(f"missing required query parameter: {key}")
+    return values[0].strip()
+
+
+def _query_required_int(query: dict[str, list[str]], key: str) -> int:
+    raw = _query_required_str(query, key)
+    try:
+        return int(raw)
+    except ValueError as exc:
+        raise ValueError(f"invalid integer query parameter: {key}") from exc
+
+
+def _query_required_float(query: dict[str, list[str]], key: str) -> float:
+    raw = _query_required_str(query, key)
+    try:
+        return float(raw)
+    except ValueError as exc:
+        raise ValueError(f"invalid float query parameter: {key}") from exc

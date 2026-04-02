@@ -46,6 +46,7 @@ Telemetry collection characteristics:
 - `GET /telemetry`: market, execution, and portfolio runtime state.
 - `GET /telemetry/history`: persisted telemetry snapshot history.
 - `GET /telemetry/analytics`: replay analytics over persisted snapshots.
+- `GET /backtests/recorded`: deterministic backtest over recorded market-data ranges.
 
 These endpoints form the minimum operator observability contract for local and non-production deployments.
 

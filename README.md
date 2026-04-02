@@ -166,12 +166,14 @@ The operator frontend polls control-plane APIs at `http://127.0.0.1:8081` by def
 - replay analytics window selector (50/100/200/500 points)
 - endpoint-backed analytics cards (return %, max drawdown %, duration)
 - replay equity trend chart sourced from persisted telemetry history
+- recorded-data backtest runner panel (symbol, time window, initial cash)
 
 Telemetry endpoint exposed by control-plane runtime:
 
 - `GET /telemetry`: market snapshots, signal counters, execution counters, and portfolio/equity history
 - `GET /telemetry/history?limit=200`: persisted telemetry snapshots (NDJSON-backed)
 - `GET /telemetry/analytics?limit=200`: replayable summary metrics (`return_pct`, `max_drawdown_pct`, `duration_seconds`)
+- `GET /backtests/recorded?symbol=BTCUSDT&start_ms=...&end_ms=...&initial_cash=1000`: run deterministic backtest over recorded market data window
 
 ## Real Market Data Recording (1+ Month)
 

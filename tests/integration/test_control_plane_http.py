@@ -126,3 +126,44 @@ def test_control_plane_http_telemetry_history_and_analytics() -> None:
         assert analytics_payload["return_pct"] == 2.0
     finally:
         server.stop()
+
+
+def test_control_plane_http_recorded_backtest_endpoint() -> None:
+    state = ControlPlaneState()
+    state.recorded_backtest_runner = lambda symbol, start_ms, end_ms, initial_cash: {
+        "symbol": symbol,
+        "start_ms": start_ms,
+        "end_ms": end_ms,
+        "initial_cash": initial_cash,
+        "result": {"final_cash": 1001.0, "trades_executed": 10, "result_hash": "abc"},
+    }
+    server = start_control_plane_server(state, host="127.0.0.1", port=0)
+    host, port = server.server.server_address
+    base = f"http://{host}:{port}"
+
+    try:
+        code, payload = _json_get(
+            f"{base}/backtests/recorded?symbol=BTCUSDT&start_ms=1&end_ms=2&initial_cash=1000"
+        )
+        assert code == 200
+        assert payload["symbol"] == "BTCUSDT"
+        assert payload["result"]["trades_executed"] == 10
+    finally:
+        server.stop()
+
+
+def test_control_plane_http_recorded_backtest_validation_error() -> None:
+    state = ControlPlaneState()
+    state.recorded_backtest_runner = lambda symbol, start_ms, end_ms, initial_cash: {}
+    server = start_control_plane_server(state, host="127.0.0.1", port=0)
+    host, port = server.server.server_address
+    base = f"http://{host}:{port}"
+
+    try:
+        try:
+            urllib_request.urlopen(f"{base}/backtests/recorded?symbol=BTCUSDT&start_ms=x", timeout=2)  # nosec B310
+            assert False, "expected HTTPError"
+        except HTTPError as exc:
+            assert exc.code == 400
+    finally:
+        server.stop()

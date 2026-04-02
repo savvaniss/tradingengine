@@ -202,6 +202,13 @@
         margin-top: 8px;
       }
 
+      .backtest-grid {
+        margin-top: 10px;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+
       .analytics-controls select {
         width: 100%;
         background: #0a1220;
@@ -215,6 +222,17 @@
       .btn-refresh {
         background: #395a77;
         color: white;
+      }
+
+      .mono-output {
+        margin-top: 10px;
+        border: 1px solid #29435c;
+        border-radius: 10px;
+        background: #0b1421;
+        padding: 10px;
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 12px;
+        white-space: pre-wrap;
       }
 
       .chart {
@@ -307,6 +325,21 @@
           </div>
           <button class="btn-stop" id="stopBtn">Trigger Emergency Stop</button>
         </div>
+
+        <div class="section">
+          <label>Recorded Data Backtest</label>
+          <div class="backtest-grid">
+            <input id="btSymbol" value="BTCUSDT" placeholder="symbol" />
+            <input id="btInitialCash" value="1000" placeholder="initial cash" />
+            <input id="btStartMs" placeholder="start_ms (unix ms)" />
+            <input id="btEndMs" placeholder="end_ms (unix ms)" />
+          </div>
+          <div class="analytics-controls">
+            <div></div>
+            <button class="btn-refresh" id="runBacktestBtn">Run Recorded Backtest</button>
+          </div>
+          <div class="mono-output" id="backtestOutput">No run yet.</div>
+        </div>
       </section>
 
       <aside class="panel">
@@ -375,6 +408,11 @@
       const analyticsMaxDdEl = document.getElementById("analyticsMaxDd");
       const analyticsDurationEl = document.getElementById("analyticsDuration");
       const analyticsEquityLineEl = document.getElementById("analyticsEquityLine");
+      const btSymbolEl = document.getElementById("btSymbol");
+      const btInitialCashEl = document.getElementById("btInitialCash");
+      const btStartMsEl = document.getElementById("btStartMs");
+      const btEndMsEl = document.getElementById("btEndMs");
+      const backtestOutputEl = document.getElementById("backtestOutput");
 
       apiBaseEl.textContent = base;
 
@@ -503,6 +541,38 @@
         strategyPnlListEl.textContent = lines.join("\n");
       }
 
+      async function runRecordedBacktest() {
+        const symbol = btSymbolEl.value.trim() || "BTCUSDT";
+        const initialCash = Number(btInitialCashEl.value || 1000);
+        const endMs = Number(btEndMsEl.value || Date.now());
+        const startMs = Number(btStartMsEl.value || (endMs - 30 * 24 * 60 * 60 * 1000));
+
+        const params = new URLSearchParams({
+          symbol,
+          start_ms: String(Math.trunc(startMs)),
+          end_ms: String(Math.trunc(endMs)),
+          initial_cash: String(initialCash),
+        });
+
+        const res = await fetch(base + `/backtests/recorded?${params.toString()}`);
+        const body = await res.json();
+        if (!res.ok) {
+          backtestOutputEl.textContent = `error: ${body.error || "unknown"} detail=${body.detail || ""}`;
+          return;
+        }
+
+        const result = body.result || {};
+        backtestOutputEl.textContent = [
+          `symbol=${body.symbol}`,
+          `start_ms=${body.start_ms}`,
+          `end_ms=${body.end_ms}`,
+          `initial_cash=${body.initial_cash}`,
+          `final_cash=${result.final_cash}`,
+          `trades_executed=${result.trades_executed}`,
+          `result_hash=${result.result_hash}`,
+        ].join("\n");
+      }
+
       document.getElementById("pauseBtn").addEventListener("click", async () => {
         const id = strategyIdEl.value.trim();
         if (!id) return;
@@ -531,6 +601,10 @@
 
       analyticsLimitEl.addEventListener("change", async () => {
         await refreshAnalytics();
+      });
+
+      document.getElementById("runBacktestBtn").addEventListener("click", async () => {
+        await runRecordedBacktest();
       });
 
       refresh();

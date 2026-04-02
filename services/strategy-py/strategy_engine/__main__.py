@@ -4,7 +4,7 @@ from pathlib import Path
 import threading
 import time
 
-from .backtesting import run_backtest
+from .backtesting import run_backtest, run_backtest_from_recorded_data
 from .control_plane import ControlPlaneState, start_control_plane_server
 from .event_bus import NdjsonFileEventPublisher
 from .event_stream import FileTopicStreamBus
@@ -43,6 +43,7 @@ def main() -> None:
         type=Path,
         default=Path("runtime/control-plane/telemetry-history.ndjson"),
     )
+    parser.add_argument("--recorded-data-root", type=Path, default=Path("runtime/market-data"))
     args = parser.parse_args()
 
     if args.mode == "control-plane":
@@ -76,6 +77,19 @@ def main() -> None:
         state.telemetry_provider = telemetry.snapshot
         state.telemetry_history_provider = history_store.read
         state.telemetry_analytics_provider = history_store.analytics
+        state.recorded_backtest_runner = lambda symbol, start_ms, end_ms, initial_cash: {
+            "symbol": symbol,
+            "start_ms": start_ms,
+            "end_ms": end_ms,
+            "initial_cash": initial_cash,
+            "result": run_backtest_from_recorded_data(
+                data_root=args.recorded_data_root,
+                symbol=symbol,
+                start_ms=start_ms,
+                end_ms=end_ms,
+                initial_cash=initial_cash,
+            ).__dict__,
+        }
         state.on_pause = supervisor.pause_strategy
         state.on_resume = supervisor.resume_strategy
         state.on_emergency_stop = supervisor.emergency_stop
