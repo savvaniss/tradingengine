@@ -1,0 +1,41 @@
+openapi: 3.0.3
+info:
+  title: Trading Engine Control Plane API
+  version: 0.1.0
+paths:
+  /health:
+    get:
+      summary: Service health probe
+      responses:
+        "200":
+          description: healthy
+  /strategies/{strategyId}/pause:
+    post:
+      summary: Pause strategy execution
+      parameters:
+        - in: path
+          name: strategyId
+          required: true
+          schema:
+            type: string
+      responses:
+        "202":
+          description: accepted
+  /strategies/{strategyId}/resume:
+    post:
+      summary: Resume strategy execution
+      parameters:
+        - in: path
+          name: strategyId
+          required: true
+          schema:
+            type: string
+      responses:
+        "202":
+          description: accepted
+  /system/emergency-stop:
+    post:
+      summary: Trigger global emergency stop
+      responses:
+        "202":
+          description: accepted

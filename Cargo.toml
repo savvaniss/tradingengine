@@ -1,0 +1,6 @@
+[workspace]
+members = [
+  "services/market-data-rs",
+  "services/execution-rs"
+]
+resolver = "2"

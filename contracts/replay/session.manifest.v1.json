@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "replay.session.manifest.v1",
+  "type": "object",
+  "required": [
+    "session_id",
+    "version",
+    "source",
+    "clock_mode",
+    "start_time",
+    "end_time",
+    "event_files",
+    "checksum"
+  ],
+  "properties": {
+    "session_id": { "type": "string" },
+    "version": { "const": "v1" },
+    "source": { "enum": ["historical", "recorded_live"] },
+    "clock_mode": { "enum": ["realtime", "accelerated", "step"] },
+    "speed_multiplier": { "type": "number", "minimum": 0.1 },
+    "start_time": { "type": "string", "format": "date-time" },
+    "end_time": { "type": "string", "format": "date-time" },
+    "exchange_set": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 1
+    },
+    "symbols": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 1
+    },
+    "event_files": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 1
+    },
+    "checksum": { "type": "string" }
+  },
+  "additionalProperties": false
+}

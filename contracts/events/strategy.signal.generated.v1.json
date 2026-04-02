@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "strategy.signal.generated.v1",
+  "type": "object",
+  "required": [
+    "event_id",
+    "event_type",
+    "event_version",
+    "occurred_at",
+    "strategy_id",
+    "symbol",
+    "side",
+    "confidence"
+  ],
+  "properties": {
+    "event_id": { "type": "string" },
+    "event_type": { "const": "strategy.signal.generated" },
+    "event_version": { "const": "v1" },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "trace_id": { "type": "string" },
+    "strategy_id": { "type": "string" },
+    "strategy_version": { "type": "string" },
+    "symbol": { "type": "string" },
+    "side": { "enum": ["BUY", "SELL", "HOLD"] },
+    "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+    "features": {
+      "type": "object",
+      "additionalProperties": { "type": ["number", "string", "boolean"] }
+    }
+  },
+  "additionalProperties": false
+}

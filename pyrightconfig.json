@@ -1,0 +1,11 @@
+{
+  "include": [
+    "services",
+    "tests",
+    "scripts"
+  ],
+  "extraPaths": [
+    "services/strategy-py"
+  ],
+  "typeCheckingMode": "basic"
+}

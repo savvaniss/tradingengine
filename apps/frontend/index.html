@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Trading Engine Terminal</title>
+    <style>
+      :root {
+        --bg: #0f172a;
+        --panel: #111827;
+        --accent: #22c55e;
+        --warning: #f59e0b;
+        --danger: #ef4444;
+        --text: #e5e7eb;
+      }
+      body {
+        margin: 0;
+        font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+        background: radial-gradient(circle at 20% 20%, #1f2937, #0b1220 60%);
+        color: var(--text);
+      }
+      .layout {
+        min-height: 100vh;
+        display: grid;
+        grid-template-columns: 2fr 1fr;
+        gap: 16px;
+        padding: 16px;
+      }
+      .panel {
+        background: color-mix(in srgb, var(--panel) 92%, black);
+        border: 1px solid #1f2937;
+        border-radius: 12px;
+        padding: 14px;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 20px;
+        letter-spacing: 0.5px;
+      }
+      .metrics {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .metric {
+        background: #0b1324;
+        padding: 8px 10px;
+        border-radius: 8px;
+        border: 1px solid #23324a;
+        font-size: 12px;
+      }
+      .ok { color: var(--accent); }
+      .warn { color: var(--warning); }
+      .bad { color: var(--danger); }
+      @media (max-width: 900px) {
+        .layout { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="layout">
+      <section class="panel">
+        <h1>Operator Terminal (Phase 1 Skeleton)</h1>
+        <p>Live charting, orderbook, risk controls, and replay console will be implemented here.</p>
+        <div class="metrics">
+          <div class="metric">Exchange Connectivity: <span class="ok">Healthy</span></div>
+          <div class="metric">Replay Engine: <span class="warn">Bootstrapping</span></div>
+          <div class="metric">Compliance Feed: <span class="ok">Enabled</span></div>
+          <div class="metric">Latency Budget: <span class="bad">Pending Calibration</span></div>
+        </div>
+      </section>
+      <aside class="panel">
+        <h1>Roadmap</h1>
+        <ul>
+          <li>Realtime websocket state stream</li>
+          <li>Multi-strategy supervision panel</li>
+          <li>Backtest vs live attribution dashboard</li>
+          <li>Incident controls and emergency stop</li>
+        </ul>
+      </aside>
+    </div>
+  </body>
+</html>

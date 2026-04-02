@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "risk.pretrade.evaluated.v1",
+  "type": "object",
+  "required": [
+    "event_id",
+    "event_type",
+    "event_version",
+    "occurred_at",
+    "trace_id",
+    "symbol",
+    "order_notional",
+    "allowed",
+    "reason"
+  ],
+  "properties": {
+    "event_id": { "type": "string" },
+    "event_type": { "const": "risk.pretrade.evaluated" },
+    "event_version": { "const": "v1" },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "trace_id": { "type": "string" },
+    "symbol": { "type": "string" },
+    "order_notional": { "type": "number" },
+    "allowed": { "type": "boolean" },
+    "reason": { "type": "string" }
+  },
+  "additionalProperties": false
+}

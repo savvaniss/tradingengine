@@ -1,0 +1,73 @@
+version: "3.9"
+
+services:
+  strategy-py:
+    build:
+      context: ./services/strategy-py
+      dockerfile: Dockerfile
+    command: ["python", "-m", "strategy_engine"]
+    volumes:
+      - ./services/strategy-py:/app
+    environment:
+      - PYTHONUNBUFFERED=1
+
+  reconciliation-worker:
+    build:
+      context: ./services/strategy-py
+      dockerfile: Dockerfile
+    command:
+      [
+        "python",
+        "-m",
+        "strategy_engine.worker",
+        "--interval-seconds",
+        "2",
+        "--contracts-root",
+        "/workspace",
+        "--state-file",
+        "/runtime/state.json",
+        "--health-port",
+        "9100"
+      ]
+    volumes:
+      - ./services/strategy-py/strategy_engine:/app/strategy_engine
+      - ./:/workspace
+      - ./runtime/reconciliation:/runtime
+    environment:
+      - PYTHONUNBUFFERED=1
+    profiles: ["workers"]
+    ports:
+      - "9100:9100"
+
+  market-data-rs:
+    build:
+      context: ./services/market-data-rs
+      dockerfile: Dockerfile
+    command: ["/app/market-data-rs"]
+
+  execution-rs:
+    build:
+      context: ./services/execution-rs
+      dockerfile: Dockerfile
+    command: ["/app/execution-rs"]
+
+  frontend:
+    build:
+      context: ./apps/frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3000:80"
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: trading
+      POSTGRES_PASSWORD: trading
+      POSTGRES_DB: trading
+    ports:
+      - "5432:5432"

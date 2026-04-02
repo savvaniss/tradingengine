@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "execution.order.lifecycle.v1",
+  "type": "object",
+  "required": [
+    "event_id",
+    "event_type",
+    "event_version",
+    "occurred_at",
+    "order_id",
+    "status",
+    "exchange",
+    "symbol"
+  ],
+  "properties": {
+    "event_id": { "type": "string" },
+    "event_type": { "const": "execution.order.lifecycle" },
+    "event_version": { "const": "v1" },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "trace_id": { "type": "string" },
+    "order_id": { "type": "string" },
+    "client_order_id": { "type": "string" },
+    "exchange": { "type": "string" },
+    "symbol": { "type": "string" },
+    "status": {
+      "enum": [
+        "SUBMITTED",
+        "ACKNOWLEDGED",
+        "PARTIALLY_FILLED",
+        "FILLED",
+        "CANCELED",
+        "REJECTED"
+      ]
+    },
+    "filled_qty": { "type": "number", "minimum": 0 },
+    "remaining_qty": { "type": "number", "minimum": 0 },
+    "avg_fill_price": { "type": "number", "minimum": 0 }
+  },
+  "additionalProperties": false
+}
