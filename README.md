@@ -146,7 +146,10 @@ python -m strategy_engine --mode control-plane \
    --execution-order-quantity 0.01 \
    --execution-max-notional 1000 \
    --telemetry-initial-cash 100000 \
-   --telemetry-history-file runtime/control-plane/telemetry-history.ndjson
+   --telemetry-history-file runtime/control-plane/telemetry-history.ndjson \
+   --backtest-jobs-file runtime/control-plane/backtest-jobs.ndjson \
+   --backtest-jobs-max-history 1000 \
+   --backtest-jobs-max-age-days 30
 ```
 
 Control-plane runtime runs a background strategy supervisor loop by default, consuming market events from `runtime/streams/market-events.ndjson`.
@@ -167,6 +170,8 @@ The operator frontend polls control-plane APIs at `http://127.0.0.1:8081` by def
 - endpoint-backed analytics cards (return %, max drawdown %, duration)
 - replay equity trend chart sourced from persisted telemetry history
 - recorded-data backtest runner panel (symbol, time window, initial cash)
+- async backtest job submission with status polling in operator panel
+- recent async backtest job list panel with status summaries
 
 Telemetry endpoint exposed by control-plane runtime:
 
@@ -174,6 +179,11 @@ Telemetry endpoint exposed by control-plane runtime:
 - `GET /telemetry/history?limit=200`: persisted telemetry snapshots (NDJSON-backed)
 - `GET /telemetry/analytics?limit=200`: replayable summary metrics (`return_pct`, `max_drawdown_pct`, `duration_seconds`)
 - `GET /backtests/recorded?symbol=BTCUSDT&start_ms=...&end_ms=...&initial_cash=1000`: run deterministic backtest over recorded market data window
+- `POST /backtests/recorded/jobs`: submit async recorded-data backtest job (JSON body)
+- `GET /backtests/recorded/jobs/<job_id>`: poll async backtest job status/result
+- `GET /backtests/recorded/jobs?limit=50`: list recent async backtest jobs
+- `POST /backtests/recorded/jobs/<job_id>/cancel`: request cancellation for queued/running async job
+- `GET /backtests/recorded/jobs/<job_id>/export?format=json|csv`: export completed job summary
 
 ## Real Market Data Recording (1+ Month)
 

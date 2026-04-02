@@ -333,12 +333,26 @@
             <input id="btInitialCash" value="1000" placeholder="initial cash" />
             <input id="btStartMs" placeholder="start_ms (unix ms)" />
             <input id="btEndMs" placeholder="end_ms (unix ms)" />
+            <input id="btJobId" placeholder="job id (for cancel/export)" />
+            <div></div>
           </div>
           <div class="analytics-controls">
-            <div></div>
+            <button class="btn-refresh" id="cancelBacktestBtn">Cancel Job</button>
             <button class="btn-refresh" id="runBacktestBtn">Run Recorded Backtest</button>
           </div>
+          <div class="analytics-controls">
+            <button class="btn-refresh" id="cancelAllBacktestsBtn">Cancel All Queued</button>
+            <button class="btn-refresh" id="exportBacktestBtn">Export Job CSV</button>
+          </div>
+          <div class="analytics-controls">
+            <button class="btn-refresh" id="refreshBacktestMetricsBtn">Refresh Job Metrics</button>
+            <button class="btn-refresh" id="exportBacktestJobsBtn">Export Jobs CSV</button>
+          </div>
+          <div class="metric">Job Queue: <span id="btQueueDepth" class="warn">0</span></div>
+          <div class="metric">Jobs Succeeded: <span id="btSucceeded" class="ok">0</span></div>
+          <div class="metric">Jobs Failed: <span id="btFailed" class="bad">0</span></div>
           <div class="mono-output" id="backtestOutput">No run yet.</div>
+          <div class="list" id="backtestJobsList">No jobs yet.</div>
         </div>
       </section>
 
@@ -412,7 +426,13 @@
       const btInitialCashEl = document.getElementById("btInitialCash");
       const btStartMsEl = document.getElementById("btStartMs");
       const btEndMsEl = document.getElementById("btEndMs");
+      const btJobIdEl = document.getElementById("btJobId");
+      const btQueueDepthEl = document.getElementById("btQueueDepth");
+      const btSucceededEl = document.getElementById("btSucceeded");
+      const btFailedEl = document.getElementById("btFailed");
       const backtestOutputEl = document.getElementById("backtestOutput");
+      const backtestJobsListEl = document.getElementById("backtestJobsList");
+      let backtestJobPollTimer = null;
 
       apiBaseEl.textContent = base;
 
@@ -473,6 +493,7 @@
           );
           renderLine(equityLineEl, telemetry.equity_history || [], "equity");
           await refreshAnalytics();
+          await refreshBacktestJobs();
 
           healthDot.classList.toggle("stop", active);
           healthText.textContent = active ? "Emergency stop active" : "Healthy";
@@ -482,6 +503,43 @@
           healthDot.classList.add("stop");
           healthText.textContent = "Control plane unreachable";
         }
+      }
+
+      async function refreshBacktestJobs() {
+        const [jobsRes, metricsRes] = await Promise.all([
+          fetch(base + "/backtests/recorded/jobs?limit=10"),
+          fetch(base + "/backtests/recorded/jobs/metrics"),
+        ]);
+        const body = await jobsRes.json();
+        if (!jobsRes.ok) {
+          backtestJobsListEl.textContent = "backtest jobs unavailable";
+          return;
+        }
+
+        if (metricsRes.ok) {
+          const metrics = await metricsRes.json();
+          const counts = metrics.status_counts || {};
+          btQueueDepthEl.textContent = String(metrics.queue_depth || 0);
+          btSucceededEl.textContent = String(counts.succeeded || 0);
+          btFailedEl.textContent = String(counts.failed || 0);
+        }
+
+        const items = Array.isArray(body.items) ? body.items : [];
+        if (!items.length) {
+          backtestJobsListEl.textContent = "No jobs yet.";
+          return;
+        }
+        if (!btJobIdEl.value.trim()) {
+          btJobIdEl.value = items[0].job_id;
+        }
+        backtestJobsListEl.textContent = items
+          .map((item) => {
+            const progress = Number(item.progress_pct || 0).toFixed(1);
+            const stage = item.progress_stage || "queued";
+            const symbol = item.request && item.request.symbol ? item.request.symbol : "";
+            return `${item.job_id.slice(0, 8)} status=${item.status} stage=${stage} progress=${progress}% symbol=${symbol}`;
+          })
+          .join("\n");
       }
 
       async function refreshAnalytics() {
@@ -547,30 +605,146 @@
         const endMs = Number(btEndMsEl.value || Date.now());
         const startMs = Number(btStartMsEl.value || (endMs - 30 * 24 * 60 * 60 * 1000));
 
-        const params = new URLSearchParams({
-          symbol,
-          start_ms: String(Math.trunc(startMs)),
-          end_ms: String(Math.trunc(endMs)),
-          initial_cash: String(initialCash),
+        const res = await fetch(base + "/backtests/recorded/jobs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            symbol,
+            start_ms: Math.trunc(startMs),
+            end_ms: Math.trunc(endMs),
+            initial_cash: initialCash,
+          }),
         });
-
-        const res = await fetch(base + `/backtests/recorded?${params.toString()}`);
         const body = await res.json();
         if (!res.ok) {
           backtestOutputEl.textContent = `error: ${body.error || "unknown"} detail=${body.detail || ""}`;
           return;
         }
 
+        const jobId = body.job_id;
+        btJobIdEl.value = jobId;
+        backtestOutputEl.textContent = `job_id=${jobId}\nstatus=${body.status}`;
+        await pollRecordedBacktestJob(jobId);
+      }
+
+      async function cancelRecordedBacktestJob() {
+        const jobId = btJobIdEl.value.trim();
+        if (!jobId) {
+          backtestOutputEl.textContent = "error: set job id first";
+          return;
+        }
+
+        const res = await fetch(base + `/backtests/recorded/jobs/${encodeURIComponent(jobId)}/cancel`, {
+          method: "POST",
+        });
+        const body = await res.json();
+        if (!res.ok) {
+          backtestOutputEl.textContent = `job_id=${jobId}\nerror=${body.error || "unknown"}`;
+          return;
+        }
+
+        backtestOutputEl.textContent = `job_id=${jobId}\nstatus=${body.status}\ncancel_requested=${body.cancel_requested}`;
+        await refreshBacktestJobs();
+      }
+
+      async function exportRecordedBacktestJobCsv() {
+        const jobId = btJobIdEl.value.trim();
+        if (!jobId) {
+          backtestOutputEl.textContent = "error: set job id first";
+          return;
+        }
+
+        const res = await fetch(base + `/backtests/recorded/jobs/${encodeURIComponent(jobId)}/export?format=csv`);
+        if (!res.ok) {
+          const body = await res.json();
+          backtestOutputEl.textContent = `job_id=${jobId}\nerror=${body.error || "unknown"}`;
+          return;
+        }
+
+        const text = await res.text();
+        const blob = new Blob([text], { type: "text/csv;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = `backtest-${jobId}.csv`;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        URL.revokeObjectURL(url);
+
+        backtestOutputEl.textContent = `job_id=${jobId}\nexported=csv\n${text.split("\n").slice(0, 2).join("\n")}`;
+      }
+
+      async function cancelAllQueuedBacktests() {
+        const res = await fetch(base + "/backtests/recorded/jobs/cancel-all", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: "queued" }),
+        });
+        const body = await res.json();
+        if (!res.ok) {
+          backtestOutputEl.textContent = `error: ${body.error || "unknown"}`;
+          return;
+        }
+        backtestOutputEl.textContent = `cancel-all accepted=${body.accepted}\ncanceled_count=${body.count}`;
+        await refreshBacktestJobs();
+      }
+
+      async function exportRecordedBacktestJobsCsv() {
+        const res = await fetch(base + "/backtests/recorded/jobs/export?format=csv&limit=100");
+        if (!res.ok) {
+          const body = await res.json();
+          backtestOutputEl.textContent = `error: ${body.error || "unknown"}`;
+          return;
+        }
+        const text = await res.text();
+        const blob = new Blob([text], { type: "text/csv;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = "backtest-jobs.csv";
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        URL.revokeObjectURL(url);
+        backtestOutputEl.textContent = `jobs_exported=csv\n${text.split("\n").slice(0, 2).join("\n")}`;
+      }
+
+      async function pollRecordedBacktestJob(jobId) {
+        if (backtestJobPollTimer) {
+          clearTimeout(backtestJobPollTimer);
+          backtestJobPollTimer = null;
+        }
+
+        const res = await fetch(base + `/backtests/recorded/jobs/${encodeURIComponent(jobId)}`);
+        const body = await res.json();
+        if (!res.ok) {
+          backtestOutputEl.textContent = `job_id=${jobId}\nerror=${body.error || "unknown"}`;
+          return;
+        }
+
         const result = body.result || {};
         backtestOutputEl.textContent = [
-          `symbol=${body.symbol}`,
-          `start_ms=${body.start_ms}`,
-          `end_ms=${body.end_ms}`,
-          `initial_cash=${body.initial_cash}`,
-          `final_cash=${result.final_cash}`,
-          `trades_executed=${result.trades_executed}`,
-          `result_hash=${result.result_hash}`,
-        ].join("\n");
+          `job_id=${body.job_id}`,
+          `status=${body.status}`,
+          `progress_stage=${body.progress_stage || ""}`,
+          `progress_pct=${Number(body.progress_pct || 0).toFixed(1)}`,
+          `progress=${body.progress_processed || 0}/${body.progress_total || 0}`,
+          `symbol=${body.request && body.request.symbol ? body.request.symbol : ""}`,
+          `start_ms=${body.request && body.request.start_ms ? body.request.start_ms : ""}`,
+          `end_ms=${body.request && body.request.end_ms ? body.request.end_ms : ""}`,
+          `initial_cash=${body.request && body.request.initial_cash ? body.request.initial_cash : ""}`,
+          `final_cash=${result.result && result.result.final_cash ? result.result.final_cash : ""}`,
+          `trades_executed=${result.result && result.result.trades_executed ? result.result.trades_executed : ""}`,
+          `result_hash=${result.result && result.result.result_hash ? result.result.result_hash : ""}`,
+          body.error ? `error=${body.error}` : "",
+        ].filter(Boolean).join("\n");
+
+        if (body.status === "queued" || body.status === "running") {
+          backtestJobPollTimer = setTimeout(() => {
+            pollRecordedBacktestJob(jobId);
+          }, 1000);
+        }
       }
 
       document.getElementById("pauseBtn").addEventListener("click", async () => {
@@ -605,6 +779,26 @@
 
       document.getElementById("runBacktestBtn").addEventListener("click", async () => {
         await runRecordedBacktest();
+      });
+
+      document.getElementById("cancelBacktestBtn").addEventListener("click", async () => {
+        await cancelRecordedBacktestJob();
+      });
+
+      document.getElementById("exportBacktestBtn").addEventListener("click", async () => {
+        await exportRecordedBacktestJobCsv();
+      });
+
+      document.getElementById("cancelAllBacktestsBtn").addEventListener("click", async () => {
+        await cancelAllQueuedBacktests();
+      });
+
+      document.getElementById("refreshBacktestMetricsBtn").addEventListener("click", async () => {
+        await refreshBacktestJobs();
+      });
+
+      document.getElementById("exportBacktestJobsBtn").addEventListener("click", async () => {
+        await exportRecordedBacktestJobsCsv();
       });
 
       refresh();

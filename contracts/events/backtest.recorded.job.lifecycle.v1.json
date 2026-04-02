@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "backtest.recorded.job.lifecycle.v1",
+  "type": "object",
+  "required": [
+    "event_id",
+    "event_type",
+    "event_version",
+    "occurred_at",
+    "job_id",
+    "status",
+    "progress_processed",
+    "progress_total",
+    "progress_pct",
+    "progress_stage"
+  ],
+  "properties": {
+    "event_id": { "type": "string" },
+    "event_type": { "const": "backtest.recorded.job.lifecycle" },
+    "event_version": { "const": "v1" },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "trace_id": { "type": "string" },
+    "job_id": { "type": "string" },
+    "status": {
+      "enum": ["queued", "running", "canceling", "succeeded", "failed", "canceled"]
+    },
+    "symbol": { "type": "string" },
+    "start_ms": { "type": "integer", "minimum": 0 },
+    "end_ms": { "type": "integer", "minimum": 0 },
+    "initial_cash": { "type": "number", "minimum": 0 },
+    "progress_processed": { "type": "integer", "minimum": 0 },
+    "progress_total": { "type": "integer", "minimum": 0 },
+    "progress_pct": { "type": "number", "minimum": 0, "maximum": 100 },
+    "progress_stage": { "type": "string" },
+    "cancel_requested": { "type": "boolean" },
+    "error": { "type": "string" },
+    "result_summary": {
+      "type": "object",
+      "properties": {
+        "final_cash": { "type": "number" },
+        "trades_executed": { "type": "integer", "minimum": 0 },
+        "result_hash": { "type": "string" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

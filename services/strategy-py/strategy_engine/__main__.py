@@ -5,7 +5,7 @@ import threading
 import time
 
 from .backtesting import run_backtest, run_backtest_from_recorded_data
-from .control_plane import ControlPlaneState, start_control_plane_server
+from .control_plane import BacktestJobManager, ControlPlaneState, start_control_plane_server
 from .event_bus import NdjsonFileEventPublisher
 from .event_stream import FileTopicStreamBus
 from .exchange import InMemoryExchangeSimulator
@@ -44,6 +44,13 @@ def main() -> None:
         default=Path("runtime/control-plane/telemetry-history.ndjson"),
     )
     parser.add_argument("--recorded-data-root", type=Path, default=Path("runtime/market-data"))
+    parser.add_argument(
+        "--backtest-jobs-file",
+        type=Path,
+        default=Path("runtime/control-plane/backtest-jobs.ndjson"),
+    )
+    parser.add_argument("--backtest-jobs-max-history", type=int, default=1000)
+    parser.add_argument("--backtest-jobs-max-age-days", type=int, default=30)
     args = parser.parse_args()
 
     if args.mode == "control-plane":
@@ -90,6 +97,24 @@ def main() -> None:
                 initial_cash=initial_cash,
             ).__dict__,
         }
+        state.recorded_backtest_jobs = BacktestJobManager(
+            runner=lambda symbol, start_ms, end_ms, initial_cash: {
+                "symbol": symbol,
+                "start_ms": start_ms,
+                "end_ms": end_ms,
+                "initial_cash": initial_cash,
+                "result": run_backtest_from_recorded_data(
+                    data_root=args.recorded_data_root,
+                    symbol=symbol,
+                    start_ms=start_ms,
+                    end_ms=end_ms,
+                    initial_cash=initial_cash,
+                ).__dict__,
+            },
+            history_file=args.backtest_jobs_file,
+            max_history_jobs=args.backtest_jobs_max_history,
+            max_history_age_days=args.backtest_jobs_max_age_days,
+        )
         state.on_pause = supervisor.pause_strategy
         state.on_resume = supervisor.resume_strategy
         state.on_emergency_stop = supervisor.emergency_stop

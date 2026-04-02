@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Trading Engine Control Plane API
-  version: 0.1.0
+  version: 0.2.0
 paths:
   /health:
     get:
@@ -9,6 +9,20 @@ paths:
       responses:
         "200":
           description: healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /strategies:
+    get:
+      summary: List currently paused strategies
+      responses:
+        "200":
+          description: strategy state list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StrategiesResponse"
   /strategies/{strategyId}/pause:
     post:
       summary: Pause strategy execution
@@ -21,6 +35,10 @@ paths:
       responses:
         "202":
           description: accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActionAcceptedResponse"
   /strategies/{strategyId}/resume:
     post:
       summary: Resume strategy execution
@@ -33,9 +51,429 @@ paths:
       responses:
         "202":
           description: accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActionAcceptedResponse"
   /system/emergency-stop:
     post:
       summary: Trigger global emergency stop
       responses:
         "202":
           description: accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmergencyStopResponse"
+  /telemetry:
+    get:
+      summary: Current runtime telemetry snapshot
+      responses:
+        "200":
+          description: telemetry snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TelemetryResponse"
+  /telemetry/history:
+    get:
+      summary: Historical telemetry snapshots
+      parameters:
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+      responses:
+        "200":
+          description: telemetry history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+  /telemetry/analytics:
+    get:
+      summary: Aggregated telemetry analytics over recent window
+      parameters:
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+      responses:
+        "200":
+          description: telemetry analytics
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /backtests/recorded:
+    get:
+      summary: Run synchronous recorded-data backtest
+      parameters:
+        - in: query
+          name: symbol
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: start_ms
+          required: true
+          schema:
+            type: integer
+        - in: query
+          name: end_ms
+          required: true
+          schema:
+            type: integer
+        - in: query
+          name: initial_cash
+          required: false
+          schema:
+            type: number
+      responses:
+        "200":
+          description: completed recorded-data backtest
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "400":
+          description: invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /backtests/recorded/jobs:
+    get:
+      summary: List recorded-data backtest jobs
+      parameters:
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+        - in: query
+          name: status
+          required: false
+          schema:
+            $ref: "#/components/schemas/BacktestJobStatusEnum"
+      responses:
+        "200":
+          description: job list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BacktestJobStatus"
+    post:
+      summary: Submit asynchronous recorded-data backtest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BacktestJobSubmitRequest"
+      responses:
+        "202":
+          description: job accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BacktestJobStatus"
+        "400":
+          description: invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /backtests/recorded/jobs/{jobId}:
+    get:
+      summary: Get recorded-data backtest job status
+      parameters:
+        - in: path
+          name: jobId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: job status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BacktestJobStatus"
+        "404":
+          description: not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /backtests/recorded/jobs/{jobId}/cancel:
+    post:
+      summary: Cancel a queued or running backtest job
+      parameters:
+        - in: path
+          name: jobId
+          required: true
+          schema:
+            type: string
+      responses:
+        "202":
+          description: cancellation accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BacktestJobStatus"
+        "404":
+          description: not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /backtests/recorded/jobs/{jobId}/export:
+    get:
+      summary: Export a single job result
+      parameters:
+        - in: path
+          name: jobId
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: format
+          required: false
+          schema:
+            type: string
+            enum: [json, csv]
+      responses:
+        "200":
+          description: export payload
+        "404":
+          description: not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /backtests/recorded/jobs/export:
+    get:
+      summary: Export multiple jobs
+      parameters:
+        - in: query
+          name: format
+          required: false
+          schema:
+            type: string
+            enum: [json, csv]
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+        - in: query
+          name: status
+          required: false
+          schema:
+            $ref: "#/components/schemas/BacktestJobStatusEnum"
+      responses:
+        "200":
+          description: multi-job export payload
+  /backtests/recorded/jobs/metrics:
+    get:
+      summary: Backtest async queue and terminal status metrics
+      responses:
+        "200":
+          description: queue metrics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BacktestJobMetrics"
+  /backtests/recorded/jobs/cancel-all:
+    post:
+      summary: Bulk cancel queued/running jobs
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  $ref: "#/components/schemas/BacktestJobStatusEnum"
+      responses:
+        "202":
+          description: cancellations accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted, count, items]
+                properties:
+                  accepted:
+                    type: boolean
+                  count:
+                    type: integer
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [job_id, status, cancel_requested]
+                      properties:
+                        job_id:
+                          type: string
+                        status:
+                          $ref: "#/components/schemas/BacktestJobStatusEnum"
+                        cancel_requested:
+                          type: boolean
+
+components:
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+        detail:
+          type: string
+    HealthResponse:
+      type: object
+      required: [status, emergency_stop_active]
+      properties:
+        status:
+          type: string
+        emergency_stop_active:
+          type: boolean
+    ActionAcceptedResponse:
+      type: object
+      required: [accepted]
+      properties:
+        accepted:
+          type: boolean
+    EmergencyStopResponse:
+      type: object
+      required: [state]
+      properties:
+        state:
+          type: string
+    StrategyState:
+      type: object
+      required: [strategy_id, state]
+      properties:
+        strategy_id:
+          type: string
+        state:
+          type: string
+    StrategiesResponse:
+      type: object
+      required: [strategies]
+      properties:
+        strategies:
+          type: array
+          items:
+            $ref: "#/components/schemas/StrategyState"
+    TelemetryResponse:
+      type: object
+      additionalProperties: true
+    BacktestJobStatusEnum:
+      type: string
+      enum: [queued, running, canceling, succeeded, failed, canceled]
+    BacktestJobSubmitRequest:
+      type: object
+      required: [symbol, start_ms, end_ms, initial_cash]
+      properties:
+        symbol:
+          type: string
+        start_ms:
+          type: integer
+        end_ms:
+          type: integer
+        initial_cash:
+          type: number
+    BacktestJobStatus:
+      type: object
+      required:
+        - job_id
+        - status
+        - submitted_at
+        - request
+        - cancel_requested
+        - progress_processed
+        - progress_total
+        - progress_pct
+        - progress_stage
+      properties:
+        job_id:
+          type: string
+        status:
+          $ref: "#/components/schemas/BacktestJobStatusEnum"
+        submitted_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+        request:
+          $ref: "#/components/schemas/BacktestJobSubmitRequest"
+        result:
+          type: object
+          nullable: true
+          additionalProperties: true
+        error:
+          type: string
+          nullable: true
+        cancel_requested:
+          type: boolean
+        progress_processed:
+          type: integer
+          minimum: 0
+        progress_total:
+          type: integer
+          minimum: 0
+        progress_pct:
+          type: number
+          minimum: 0
+          maximum: 100
+        progress_stage:
+          type: string
+    BacktestJobMetrics:
+      type: object
+      required: [total_jobs, queue_depth, status_counts]
+      properties:
+        total_jobs:
+          type: integer
+          minimum: 0
+        queue_depth:
+          type: integer
+          minimum: 0
+        status_counts:
+          type: object
+          additionalProperties:
+            type: integer

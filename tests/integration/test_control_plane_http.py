@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import json
+import time
 from urllib import request as urllib_request
 from urllib.error import HTTPError
 
-from strategy_engine.control_plane import ControlPlaneState, start_control_plane_server
+from strategy_engine.control_plane import BacktestJobManager, ControlPlaneState, start_control_plane_server
 
 
 def _json_get(url: str) -> tuple[int, dict]:
@@ -12,8 +13,24 @@ def _json_get(url: str) -> tuple[int, dict]:
         return response.status, json.loads(response.read().decode("utf-8"))
 
 
+def _text_get(url: str) -> tuple[int, str]:
+    with urllib_request.urlopen(url, timeout=2) as response:  # nosec B310
+        return response.status, response.read().decode("utf-8")
+
+
 def _json_post(url: str) -> tuple[int, dict]:
     req = urllib_request.Request(url=url, method="POST")
+    with urllib_request.urlopen(req, timeout=2) as response:  # nosec B310
+        return response.status, json.loads(response.read().decode("utf-8"))
+
+
+def _json_post_with_body(url: str, payload: dict) -> tuple[int, dict]:
+    req = urllib_request.Request(
+        url=url,
+        method="POST",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
     with urllib_request.urlopen(req, timeout=2) as response:  # nosec B310
         return response.status, json.loads(response.read().decode("utf-8"))
 
@@ -165,5 +182,104 @@ def test_control_plane_http_recorded_backtest_validation_error() -> None:
             assert False, "expected HTTPError"
         except HTTPError as exc:
             assert exc.code == 400
+    finally:
+        server.stop()
+
+
+def test_control_plane_http_recorded_backtest_async_job_flow() -> None:
+    state = ControlPlaneState()
+    state.recorded_backtest_jobs = BacktestJobManager(
+        runner=lambda symbol, start_ms, end_ms, initial_cash: {
+            "symbol": symbol,
+            "start_ms": start_ms,
+            "end_ms": end_ms,
+            "initial_cash": initial_cash,
+            "result": {"final_cash": 1002.0, "trades_executed": 3, "result_hash": "hash"},
+        }
+    )
+    server = start_control_plane_server(state, host="127.0.0.1", port=0)
+    host, port = server.server.server_address
+    base = f"http://{host}:{port}"
+
+    try:
+        code, submit = _json_post_with_body(
+            f"{base}/backtests/recorded/jobs",
+            {"symbol": "BTCUSDT", "start_ms": 1, "end_ms": 2, "initial_cash": 1000.0},
+        )
+        assert code == 202
+        job_id = submit["job_id"]
+
+        code, status_payload = _json_get(f"{base}/backtests/recorded/jobs/{job_id}")
+        assert code == 200
+        assert status_payload["status"] in {"queued", "running", "succeeded"}
+        assert "progress_pct" in status_payload
+        assert "progress_stage" in status_payload
+
+        code, jobs_payload = _json_get(f"{base}/backtests/recorded/jobs?limit=5")
+        assert code == 200
+        assert any(item["job_id"] == job_id for item in jobs_payload["items"])
+
+        code, filtered_payload = _json_get(f"{base}/backtests/recorded/jobs?limit=5&status=succeeded")
+        assert code == 200
+        assert isinstance(filtered_payload["items"], list)
+
+        code, metrics_payload = _json_get(f"{base}/backtests/recorded/jobs/metrics")
+        assert code == 200
+        assert "status_counts" in metrics_payload
+
+        code, export_payload = _json_get(f"{base}/backtests/recorded/jobs/export?format=json&limit=5")
+        assert code == 200
+        assert isinstance(export_payload["items"], list)
+    finally:
+        server.stop()
+
+
+def test_control_plane_http_recorded_backtest_job_cancel_and_export() -> None:
+    def _slow_runner(symbol: str, start_ms: int, end_ms: int, initial_cash: float) -> dict:
+        time.sleep(0.05)
+        return {
+            "symbol": symbol,
+            "start_ms": start_ms,
+            "end_ms": end_ms,
+            "initial_cash": initial_cash,
+            "result": {"final_cash": 1003.0, "trades_executed": 4, "result_hash": "hash2"},
+        }
+
+    state = ControlPlaneState()
+    state.recorded_backtest_jobs = BacktestJobManager(runner=_slow_runner)
+    server = start_control_plane_server(state, host="127.0.0.1", port=0)
+    host, port = server.server.server_address
+    base = f"http://{host}:{port}"
+
+    try:
+        code, submit = _json_post_with_body(
+            f"{base}/backtests/recorded/jobs",
+            {"symbol": "ETHUSDT", "start_ms": 10, "end_ms": 20, "initial_cash": 1000.0},
+        )
+        assert code == 202
+        job_id = submit["job_id"]
+
+        code, cancel_payload = _json_post(f"{base}/backtests/recorded/jobs/{job_id}/cancel")
+        assert code == 202
+        assert cancel_payload["status"] in {"canceling", "canceled", "succeeded", "failed"}
+
+        terminal = {"succeeded", "failed", "canceled"}
+        for _ in range(50):
+            code, state_payload = _json_get(f"{base}/backtests/recorded/jobs/{job_id}")
+            assert code == 200
+            if state_payload["status"] in terminal:
+                break
+            time.sleep(0.01)
+
+        code, json_export = _json_get(f"{base}/backtests/recorded/jobs/{job_id}/export?format=json")
+        assert code == 200
+
+        code2, csv_export = _text_get(f"{base}/backtests/recorded/jobs/{job_id}/export?format=csv")
+        assert code2 == 200
+        assert "job_id,status,symbol,start_ms,end_ms,initial_cash,final_cash,trades_executed,result_hash" in csv_export
+
+        code3, cancel_all = _json_post_with_body(f"{base}/backtests/recorded/jobs/cancel-all", {"status": "queued"})
+        assert code3 == 202
+        assert "count" in cancel_all
     finally:
         server.stop()

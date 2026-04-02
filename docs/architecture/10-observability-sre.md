@@ -47,6 +47,13 @@ Telemetry collection characteristics:
 - `GET /telemetry/history`: persisted telemetry snapshot history.
 - `GET /telemetry/analytics`: replay analytics over persisted snapshots.
 - `GET /backtests/recorded`: deterministic backtest over recorded market-data ranges.
+- `POST /backtests/recorded/jobs` + `GET /backtests/recorded/jobs/<job_id>`: asynchronous recorded-data backtest execution for long windows.
+- `GET /backtests/recorded/jobs`: recent job inventory for operator and audit visibility.
+- `POST /backtests/recorded/jobs/<job_id>/cancel`: cancellation request path for queued/running jobs.
+- `GET /backtests/recorded/jobs/<job_id>/export?format=json|csv`: completed-job export for reporting/audit.
+
+Async backtest jobs are persisted to NDJSON history so status and outcomes survive control-plane restarts.
+History retention is bounded by age and max-job settings at runtime startup.
 
 These endpoints form the minimum operator observability contract for local and non-production deployments.
 
