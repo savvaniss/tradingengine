@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 import time
+from typing import Any
 from urllib import request as urllib_request
 from urllib.error import HTTPError
 
-from strategy_engine.control_plane import BacktestJobManager, ControlPlaneState, start_control_plane_server
+from strategy_engine.control_plane import AuthManager, BacktestJobManager, ControlPlaneState, start_control_plane_server
 
 
 def _json_get(url: str) -> tuple[int, dict]:
@@ -35,17 +37,40 @@ def _json_post_with_body(url: str, payload: dict) -> tuple[int, dict]:
         return response.status, json.loads(response.read().decode("utf-8"))
 
 
+def _json_post_with_headers(url: str, payload: dict, headers: dict[str, str]) -> tuple[int, dict]:
+    req = urllib_request.Request(
+        url=url,
+        method="POST",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", **headers},
+    )
+    with urllib_request.urlopen(req, timeout=2) as response:  # nosec B310
+        return response.status, json.loads(response.read().decode("utf-8"))
+
+
+def _json_get_with_headers(url: str, headers: dict[str, str]) -> tuple[int, dict]:
+    req = urllib_request.Request(url=url, method="GET", headers=headers)
+    with urllib_request.urlopen(req, timeout=2) as response:  # nosec B310
+        return response.status, json.loads(response.read().decode("utf-8"))
+
+
 def _options(url: str) -> int:
     req = urllib_request.Request(url=url, method="OPTIONS")
     with urllib_request.urlopen(req, timeout=2) as response:  # nosec B310
         return response.status
 
 
+def _base_url(server: Any) -> str:
+    address = server.server.server_address
+    host = address[0]
+    port = address[1]
+    return f"http://{host}:{port}"
+
+
 def test_control_plane_http_endpoints_roundtrip() -> None:
     state = ControlPlaneState()
     server = start_control_plane_server(state, host="127.0.0.1", port=0)
-    host, port = server.server.server_address
-    base = f"http://{host}:{port}"
+    base = _base_url(server)
 
     try:
         code, health = _json_get(f"{base}/health")
@@ -82,8 +107,7 @@ def test_control_plane_http_endpoints_roundtrip() -> None:
 def test_control_plane_http_not_found() -> None:
     state = ControlPlaneState()
     server = start_control_plane_server(state, host="127.0.0.1", port=0)
-    host, port = server.server.server_address
-    base = f"http://{host}:{port}"
+    base = _base_url(server)
 
     try:
         try:
@@ -103,8 +127,7 @@ def test_control_plane_http_telemetry_provider() -> None:
         "equity_history": [{"t": "2026-01-01T00:00:00+00:00", "equity": 1000.0, "cash": 1000.0}],
     }
     server = start_control_plane_server(state, host="127.0.0.1", port=0)
-    host, port = server.server.server_address
-    base = f"http://{host}:{port}"
+    base = _base_url(server)
 
     try:
         code, payload = _json_get(f"{base}/telemetry")
@@ -128,8 +151,7 @@ def test_control_plane_http_telemetry_history_and_analytics() -> None:
         "duration_seconds": 30.0,
     }
     server = start_control_plane_server(state, host="127.0.0.1", port=0)
-    host, port = server.server.server_address
-    base = f"http://{host}:{port}"
+    base = _base_url(server)
 
     try:
         code, history_payload = _json_get(f"{base}/telemetry/history?limit=1")
@@ -155,8 +177,7 @@ def test_control_plane_http_recorded_backtest_endpoint() -> None:
         "result": {"final_cash": 1001.0, "trades_executed": 10, "result_hash": "abc"},
     }
     server = start_control_plane_server(state, host="127.0.0.1", port=0)
-    host, port = server.server.server_address
-    base = f"http://{host}:{port}"
+    base = _base_url(server)
 
     try:
         code, payload = _json_get(
@@ -173,8 +194,7 @@ def test_control_plane_http_recorded_backtest_validation_error() -> None:
     state = ControlPlaneState()
     state.recorded_backtest_runner = lambda symbol, start_ms, end_ms, initial_cash: {}
     server = start_control_plane_server(state, host="127.0.0.1", port=0)
-    host, port = server.server.server_address
-    base = f"http://{host}:{port}"
+    base = _base_url(server)
 
     try:
         try:
@@ -198,8 +218,7 @@ def test_control_plane_http_recorded_backtest_async_job_flow() -> None:
         }
     )
     server = start_control_plane_server(state, host="127.0.0.1", port=0)
-    host, port = server.server.server_address
-    base = f"http://{host}:{port}"
+    base = _base_url(server)
 
     try:
         code, submit = _json_post_with_body(
@@ -248,8 +267,7 @@ def test_control_plane_http_recorded_backtest_job_cancel_and_export() -> None:
     state = ControlPlaneState()
     state.recorded_backtest_jobs = BacktestJobManager(runner=_slow_runner)
     server = start_control_plane_server(state, host="127.0.0.1", port=0)
-    host, port = server.server.server_address
-    base = f"http://{host}:{port}"
+    base = _base_url(server)
 
     try:
         code, submit = _json_post_with_body(
@@ -281,5 +299,69 @@ def test_control_plane_http_recorded_backtest_job_cancel_and_export() -> None:
         code3, cancel_all = _json_post_with_body(f"{base}/backtests/recorded/jobs/cancel-all", {"status": "queued"})
         assert code3 == 202
         assert "count" in cancel_all
+    finally:
+        server.stop()
+
+
+def test_control_plane_http_auth_credentials_and_engine_run(tmp_path: Path) -> None:
+    state = ControlPlaneState()
+    state.auth_manager = AuthManager(tmp_path / "auth.db")
+    state.exchange_symbols_provider = lambda quote, limit: ["BTCUSDT", "ETHUSDT"][:limit]
+    state.strategy_catalog = ["momentum", "mean-reversion"]
+
+    server = start_control_plane_server(state, host="127.0.0.1", port=0)
+    base = _base_url(server)
+
+    try:
+        code, register = _json_post_with_body(
+            f"{base}/auth/register",
+            {"username": "admin1", "password": "password123", "role": "admin"},
+        )
+        assert code == 201
+        assert register["user"]["role"] in {"admin", "local"}
+
+        code, login = _json_post_with_body(
+            f"{base}/auth/login",
+            {"username": "admin1", "password": "password123"},
+        )
+        assert code == 200
+        token = login["token"]
+        auth_header = {"Authorization": f"Bearer {token}"}
+
+        code, me = _json_get_with_headers(f"{base}/auth/me", auth_header)
+        assert code == 200
+        assert me["user"]["username"] == "admin1"
+
+        code, catalog = _json_get(f"{base}/strategies/catalog")
+        assert code == 200
+        assert "momentum" in catalog["items"]
+
+        code, symbols = _json_get(f"{base}/exchange/symbols?quote=USDT&limit=2")
+        assert code == 200
+        assert symbols["items"] == ["BTCUSDT", "ETHUSDT"]
+
+        code, save_creds = _json_post_with_headers(
+            f"{base}/users/credentials/binance",
+            {"api_key": "ABCD1234", "api_secret": "SECRET9876"},
+            auth_header,
+        )
+        assert code == 202
+        assert save_creds["accepted"] is True
+
+        code, creds = _json_get_with_headers(f"{base}/users/credentials/binance", auth_header)
+        assert code == 200
+        assert creds["has_credentials"] is True
+
+        code, run_payload = _json_post_with_headers(
+            f"{base}/engine/run",
+            {"strategy": "momentum", "symbol": "BTCUSDT"},
+            auth_header,
+        )
+        assert code == 202
+        assert run_payload["accepted"] is True
+
+        code, runs = _json_get_with_headers(f"{base}/engine/runs", auth_header)
+        assert code == 200
+        assert len(runs["items"]) >= 1
     finally:
         server.stop()

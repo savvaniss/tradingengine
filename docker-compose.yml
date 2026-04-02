@@ -78,14 +78,14 @@ services:
 
   market-data-rs:
     build:
-      context: ./services/market-data-rs
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: services/market-data-rs/Dockerfile
     command: ["/app/market-data-rs"]
 
   execution-rs:
     build:
-      context: ./services/execution-rs
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: services/execution-rs/Dockerfile
     command: ["/app/execution-rs"]
 
   frontend:

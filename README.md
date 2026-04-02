@@ -78,7 +78,11 @@ make terraform-drift
 - `docs/architecture`: end-to-end architecture design
 - `contracts`: versioned event/replay/API contracts
 - `docs/testing/test-strategy.md`: quality and validation strategy
-- `docs/runbooks`: operational incident playbooks
+- `docs/testing/quality-gates.md`: merge and release blocking quality policy
+- `docs/testing/test-matrix.md`: capability-to-suite coverage matrix
+- `docs/runbooks`: operational incident playbooks and governance artifacts
+- `docs/runbooks/incident-severity-escalation.md`: severity definitions and escalation flow
+- `docs/runbooks/go-live-readiness-checklist.md`: launch and rollback readiness gates
 - `docs/adr`: architecture decision records
 
 ## Terraform Environment Inputs

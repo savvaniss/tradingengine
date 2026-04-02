@@ -1,4 +1,5 @@
 FROM rust:1.77-alpine AS builder
+RUN apk add --no-cache build-base musl-dev
 WORKDIR /app
 COPY Cargo.toml Cargo.toml
 COPY services/market-data-rs/Cargo.toml services/market-data-rs/Cargo.toml

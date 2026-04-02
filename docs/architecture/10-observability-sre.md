@@ -76,7 +76,8 @@ These endpoints form the minimum operator observability contract for local and n
 ## Incident Readiness
 
 - Playbooks under `docs/runbooks`.
-- On-call rotations and escalation policy.
+- Severity and escalation matrix in `docs/runbooks/incident-severity-escalation.md`.
+- Go-live readiness checklist in `docs/runbooks/go-live-readiness-checklist.md`.
 - Postmortem template with action tracking.
 
 ## Operational Dashboards (Minimum)

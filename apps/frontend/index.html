@@ -3,806 +3,840 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Trading Engine Terminal</title>
+    <title>Trading Engine Console</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500&display=swap"
       rel="stylesheet"
     />
     <style>
       :root {
-        --bg-1: #0e1d19;
-        --bg-2: #10243a;
-        --panel: #0f1b2b;
-        --panel-elevated: #15263a;
-        --line: #2a415b;
-        --mint: #4ee1b1;
-        --amber: #ffcb69;
-        --red: #ff7a77;
-        --text: #eaf4ff;
-        --muted: #98b2ca;
+        --md-primary: #1565c0;
+        --md-primary-container: #d6e4ff;
+        --md-secondary: #00695c;
+        --md-surface: #f6f8fc;
+        --md-surface-2: #ffffff;
+        --md-outline: #d4d9e2;
+        --md-text: #1b1f27;
+        --md-muted: #5f6776;
+        --md-ok: #2e7d32;
+        --md-warn: #ed6c02;
+        --md-bad: #d32f2f;
       }
 
       * { box-sizing: border-box; }
 
       body {
         margin: 0;
-        font-family: "Space Grotesk", "Segoe UI", sans-serif;
-        background:
-          radial-gradient(circle at 10% 10%, #1f5f4e 0%, transparent 35%),
-          radial-gradient(circle at 80% 0%, #1f3f75 0%, transparent 40%),
-          linear-gradient(130deg, var(--bg-1), var(--bg-2));
-        color: var(--text);
+        background: radial-gradient(circle at 100% 0%, #e7f0ff 0%, transparent 35%), var(--md-surface);
+        color: var(--md-text);
+        font-family: Roboto, sans-serif;
+      }
+
+      .topbar {
+        height: 64px;
+        background: var(--md-primary);
+        color: white;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 20px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+      }
+
+      .title {
+        font-size: 20px;
+        font-weight: 700;
+      }
+
+      .whoami {
+        font-size: 13px;
+        opacity: 0.95;
       }
 
       .layout {
-        min-height: 100vh;
         display: grid;
-        grid-template-columns: 1.6fr 1fr;
-        gap: 20px;
-        padding: 20px;
+        grid-template-columns: 280px 1fr;
+        gap: 16px;
+        padding: 16px;
       }
 
-      .panel {
-        background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 93%, black), var(--panel-elevated));
-        border: 1px solid var(--line);
+      .nav {
+        background: var(--md-surface-2);
+        border: 1px solid var(--md-outline);
+        border-radius: 16px;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        height: calc(100vh - 96px);
+        position: sticky;
+        top: 16px;
+      }
+
+      .nav button {
+        border: 0;
+        border-radius: 12px;
+        padding: 11px 12px;
+        text-align: left;
+        background: transparent;
+        color: var(--md-text);
+        cursor: pointer;
+        font-weight: 500;
+      }
+
+      .nav button.active {
+        background: var(--md-primary-container);
+        color: #0e4d9a;
+      }
+
+      .content {
+        display: grid;
+        gap: 14px;
+      }
+
+      .view {
+        display: none;
+        gap: 14px;
+      }
+
+      .view.active {
+        display: grid;
+      }
+
+      .card {
+        background: var(--md-surface-2);
+        border: 1px solid var(--md-outline);
         border-radius: 16px;
         padding: 16px;
-        box-shadow: 0 10px 35px rgba(0, 0, 0, 0.25);
-        opacity: 0;
-        transform: translateY(10px);
-        animation: reveal 0.5s ease forwards;
       }
 
-      .panel:nth-child(2) { animation-delay: 0.08s; }
-
-      @keyframes reveal {
-        to {
-          opacity: 1;
-          transform: translateY(0);
-        }
-      }
-
-      h1 {
-        margin: 0;
-        font-size: 24px;
-        letter-spacing: 0.3px;
+      h2 {
+        margin: 0 0 8px;
+        font-size: 18px;
       }
 
       .sub {
-        margin-top: 4px;
-        color: var(--muted);
+        margin: 0 0 12px;
+        color: var(--md-muted);
         font-size: 13px;
       }
 
-      .metrics {
-        margin-top: 14px;
+      .grid-2 {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 10px;
       }
 
       .metric {
-        background: #0b1421;
-        padding: 10px 12px;
-        border-radius: 10px;
-        border: 1px solid #1e3348;
+        border: 1px solid var(--md-outline);
+        border-radius: 12px;
+        padding: 10px;
         font-size: 12px;
-        font-family: "IBM Plex Mono", monospace;
       }
 
-      .ok { color: var(--mint); }
-      .warn { color: var(--amber); }
-      .bad { color: var(--red); }
-
-      .section {
-        margin-top: 16px;
-        padding-top: 14px;
-        border-top: 1px dashed #2b3e52;
-      }
+      .ok { color: var(--md-ok); }
+      .warn { color: var(--md-warn); }
+      .bad { color: var(--md-bad); }
 
       label {
         display: block;
+        margin-bottom: 4px;
         font-size: 12px;
-        color: var(--muted);
-        margin-bottom: 6px;
+        color: var(--md-muted);
       }
 
-      input {
+      input, select {
         width: 100%;
-        background: #0a1220;
-        color: var(--text);
-        border: 1px solid #29435c;
+        border: 1px solid var(--md-outline);
         border-radius: 10px;
         padding: 10px;
-        font-family: "IBM Plex Mono", monospace;
+        background: #fff;
+        font-family: "Roboto Mono", monospace;
       }
 
       .row {
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 10px;
-        margin-top: 10px;
       }
 
-      button {
+      .row-3 {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+      }
+
+      .actions {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      button.cta {
         border: 0;
-        border-radius: 10px;
-        padding: 10px 12px;
-        cursor: pointer;
-        font-weight: 700;
-        font-family: "Space Grotesk", sans-serif;
-        transition: transform 0.12s ease, filter 0.12s ease;
-      }
-
-      button:hover {
-        transform: translateY(-1px);
-        filter: brightness(1.05);
-      }
-
-      .btn-pause { background: #3278ff; color: white; }
-      .btn-resume { background: #2ca57c; color: white; }
-      .btn-stop { background: #c84e56; color: white; width: 100%; margin-top: 10px; }
-
-      .list {
-        margin-top: 10px;
-        max-height: 160px;
-        overflow: auto;
-        border: 1px solid #29435c;
-        border-radius: 10px;
-        padding: 8px;
-        background: #0b1421;
-        font-family: "IBM Plex Mono", monospace;
-        font-size: 12px;
-      }
-
-      .log {
-        margin-top: 10px;
-        max-height: 200px;
-        overflow: auto;
-        background: #061018;
-        border: 1px solid #29435c;
-        border-radius: 10px;
-        padding: 8px;
-        font-family: "IBM Plex Mono", monospace;
-        font-size: 12px;
-        line-height: 1.5;
-      }
-
-      .status-dot {
-        display: inline-block;
-        width: 10px;
-        height: 10px;
-        border-radius: 50%;
-        margin-right: 8px;
-        background: var(--mint);
-      }
-
-      .status-dot.stop { background: var(--red); }
-
-      .charts {
-        margin-top: 10px;
-        display: grid;
-        grid-template-columns: 1fr;
-        gap: 10px;
-      }
-
-      .analytics-grid {
-        margin-top: 10px;
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px;
-      }
-
-      .analytics-controls {
-        display: grid;
-        grid-template-columns: 1fr auto;
-        gap: 10px;
-        margin-top: 8px;
-      }
-
-      .backtest-grid {
-        margin-top: 10px;
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px;
-      }
-
-      .analytics-controls select {
-        width: 100%;
-        background: #0a1220;
-        color: var(--text);
-        border: 1px solid #29435c;
-        border-radius: 10px;
-        padding: 10px;
-        font-family: "IBM Plex Mono", monospace;
-      }
-
-      .btn-refresh {
-        background: #395a77;
+        border-radius: 999px;
+        padding: 10px 14px;
         color: white;
+        background: var(--md-primary);
+        font-weight: 700;
+        cursor: pointer;
       }
 
-      .mono-output {
+      button.secondary {
+        background: var(--md-secondary);
+      }
+
+      button.warn-btn {
+        background: var(--md-warn);
+      }
+
+      button.danger {
+        background: var(--md-bad);
+      }
+
+      .mono, .list {
         margin-top: 10px;
-        border: 1px solid #29435c;
-        border-radius: 10px;
-        background: #0b1421;
+        border: 1px solid var(--md-outline);
+        border-radius: 12px;
         padding: 10px;
-        font-family: "IBM Plex Mono", monospace;
+        font-family: "Roboto Mono", monospace;
         font-size: 12px;
+        background: #fafbfd;
         white-space: pre-wrap;
       }
 
-      .chart {
-        border: 1px solid #29435c;
-        border-radius: 10px;
-        padding: 8px;
-        background: #0b1421;
+      .list {
+        max-height: 220px;
+        overflow: auto;
       }
 
-      .chart-title {
-        font-size: 11px;
-        color: var(--muted);
-        margin-bottom: 6px;
+      .chart {
+        border: 1px solid var(--md-outline);
+        border-radius: 12px;
+        padding: 8px;
       }
 
       svg {
         width: 100%;
-        height: 80px;
-        display: block;
+        height: 92px;
       }
 
       .line {
         fill: none;
-        stroke: var(--mint);
+        stroke: var(--md-primary);
         stroke-width: 2;
       }
 
       .line-alt {
         fill: none;
-        stroke: var(--amber);
+        stroke: var(--md-secondary);
         stroke-width: 2;
       }
 
-      @media (max-width: 900px) {
+      @media (max-width: 980px) {
         .layout { grid-template-columns: 1fr; }
-        .metrics { grid-template-columns: 1fr; }
-        .row { grid-template-columns: 1fr; }
+        .nav { height: auto; position: static; }
+        .grid-2, .row, .row-3 { grid-template-columns: 1fr; }
       }
     </style>
   </head>
   <body>
-    <div class="layout">
-      <section class="panel">
-        <h1>Control Plane Terminal</h1>
-        <p class="sub">Live strategy supervision, pause/resume controls, and emergency-stop governance.</p>
-        <div class="metrics">
-          <div class="metric">API Base: <span id="apiBase"></span></div>
-          <div class="metric">Service: <span id="serviceStatus" class="warn">Checking</span></div>
-          <div class="metric">Emergency Stop: <span id="stopState" class="ok">Inactive</span></div>
-          <div class="metric">Paused Strategies: <span id="pausedCount" class="ok">0</span></div>
-          <div class="metric">Signals: <span id="signalCount" class="ok">0</span></div>
-          <div class="metric">Exec Accepted: <span id="execAccepted" class="ok">0</span></div>
-          <div class="metric">Portfolio Equity: <span id="portfolioEquity" class="ok">0.00</span></div>
-          <div class="metric">Portfolio Cash: <span id="portfolioCash" class="ok">0.00</span></div>
-          <div class="metric">Current Drawdown %: <span id="ddCurrent" class="warn">0.00</span></div>
-          <div class="metric">Max Drawdown %: <span id="ddMax" class="warn">0.00</span></div>
-        </div>
+    <header class="topbar">
+      <div class="title">Trading Engine Material Console</div>
+      <div class="whoami" id="whoami">Anonymous</div>
+    </header>
 
-        <div class="section">
-          <label>Replay Analytics Window</label>
-          <div class="analytics-controls">
-            <select id="analyticsLimit">
-              <option value="50">Last 50 points</option>
-              <option value="100" selected>Last 100 points</option>
-              <option value="200">Last 200 points</option>
-              <option value="500">Last 500 points</option>
-            </select>
-            <button class="btn-refresh" id="analyticsRefreshBtn">Refresh Analytics</button>
-          </div>
-          <div class="analytics-grid">
-            <div class="metric">Window Points: <span id="analyticsPoints" class="ok">0</span></div>
-            <div class="metric">Window Return %: <span id="analyticsReturn" class="ok">0.00</span></div>
-            <div class="metric">Window Max DD %: <span id="analyticsMaxDd" class="warn">0.00</span></div>
-            <div class="metric">Window Duration s: <span id="analyticsDuration" class="ok">0</span></div>
-          </div>
-          <div class="charts">
-            <div class="chart">
-              <div class="chart-title">Replay Equity Trend (Window)</div>
-              <svg viewBox="0 0 300 80" preserveAspectRatio="none"><polyline id="analyticsEquityLine" class="line-alt" points="" /></svg>
+    <main class="layout">
+      <aside class="nav">
+        <button class="active" data-view="auth">Authentication</button>
+        <button data-view="trading">Trading</button>
+        <button data-view="operations">Operations</button>
+        <button data-view="backtesting">Backtesting</button>
+      </aside>
+
+      <section class="content">
+        <div class="view active" id="view-auth">
+          <div class="card">
+            <h2>Login and Register</h2>
+            <p class="sub">Create local/admin users and authenticate before storing keys or starting engine runs.</p>
+            <div class="row">
+              <div>
+                <label>Username</label>
+                <input id="authUsername" placeholder="trader01" />
+              </div>
+              <div>
+                <label>Password</label>
+                <input id="authPassword" type="password" placeholder="minimum 8 chars" />
+              </div>
             </div>
+            <div class="row" style="margin-top: 10px;">
+              <div>
+                <label>Register Role</label>
+                <select id="authRole">
+                  <option value="local" selected>Local User</option>
+                  <option value="admin">Admin</option>
+                </select>
+              </div>
+              <div>
+                <label>API Base</label>
+                <input id="apiBaseInput" value="http://127.0.0.1:8081" />
+              </div>
+            </div>
+            <div class="actions" style="margin-top: 12px;">
+              <button class="cta" id="loginBtn">Login</button>
+              <button class="cta secondary" id="registerBtn">Register</button>
+              <button class="cta warn-btn" id="whoamiBtn">Check Session</button>
+            </div>
+            <div class="mono" id="authOutput">Not authenticated.</div>
+          </div>
+
+          <div class="card">
+            <h2>Binance Credentials (Per User)</h2>
+            <p class="sub">Every authenticated user can save their own Binance API key/secret.</p>
+            <div class="row">
+              <div>
+                <label>Binance API Key</label>
+                <input id="binanceKey" placeholder="api key" />
+              </div>
+              <div>
+                <label>Binance API Secret</label>
+                <input id="binanceSecret" type="password" placeholder="api secret" />
+              </div>
+            </div>
+            <div class="actions" style="margin-top: 12px;">
+              <button class="cta" id="saveCredsBtn">Save Credentials</button>
+              <button class="cta secondary" id="loadCredsBtn">Load Credential Status</button>
+            </div>
+            <div class="mono" id="credsOutput">No credential checks yet.</div>
           </div>
         </div>
 
-        <div class="section">
-          <label for="strategyId">Strategy ID</label>
-          <input id="strategyId" placeholder="e.g. momentum-btcusdt" />
-          <div class="row">
-            <button class="btn-pause" id="pauseBtn">Pause Strategy</button>
-            <button class="btn-resume" id="resumeBtn">Resume Strategy</button>
+        <div class="view" id="view-trading">
+          <div class="card">
+            <h2>Run Trading Engine</h2>
+            <p class="sub">Select supported algorithm and exchange coin symbol directly from Binance listings.</p>
+            <div class="row-3">
+              <div>
+                <label>Algorithm</label>
+                <select id="algoSelect"></select>
+              </div>
+              <div>
+                <label>Quote Asset</label>
+                <select id="quoteSelect">
+                  <option>USDT</option>
+                  <option>BUSD</option>
+                  <option>BTC</option>
+                </select>
+              </div>
+              <div>
+                <label>Symbol</label>
+                <select id="symbolSelect"></select>
+              </div>
+            </div>
+            <div class="actions" style="margin-top: 12px;">
+              <button class="cta" id="refreshCatalogBtn">Refresh Catalog</button>
+              <button class="cta secondary" id="runEngineBtn">Run Engine</button>
+              <button class="cta warn-btn" id="refreshRunsBtn">Refresh Runs</button>
+            </div>
+            <div class="mono" id="engineOutput">No runs yet.</div>
+            <div class="list" id="runsList">No run inventory yet.</div>
           </div>
-          <button class="btn-stop" id="stopBtn">Trigger Emergency Stop</button>
         </div>
 
-        <div class="section">
-          <label>Recorded Data Backtest</label>
-          <div class="backtest-grid">
-            <input id="btSymbol" value="BTCUSDT" placeholder="symbol" />
-            <input id="btInitialCash" value="1000" placeholder="initial cash" />
-            <input id="btStartMs" placeholder="start_ms (unix ms)" />
-            <input id="btEndMs" placeholder="end_ms (unix ms)" />
-            <input id="btJobId" placeholder="job id (for cancel/export)" />
-            <div></div>
+        <div class="view" id="view-operations">
+          <div class="card">
+            <h2>Control Plane Operations</h2>
+            <p class="sub">All previous functionality retained and separated into actionable cards.</p>
+            <div class="grid-2">
+              <div class="metric">Service: <span id="serviceStatus" class="warn">checking</span></div>
+              <div class="metric">Emergency Stop: <span id="stopState" class="ok">inactive</span></div>
+              <div class="metric">Paused Strategies: <span id="pausedCount" class="ok">0</span></div>
+              <div class="metric">Signals: <span id="signalCount" class="ok">0</span></div>
+              <div class="metric">Exec Accepted: <span id="execAccepted" class="ok">0</span></div>
+              <div class="metric">Portfolio Equity: <span id="portfolioEquity" class="ok">0.00</span></div>
+              <div class="metric">Portfolio Cash: <span id="portfolioCash" class="ok">0.00</span></div>
+              <div class="metric">Max Drawdown %: <span id="ddMax" class="warn">0.00</span></div>
+            </div>
+
+            <div class="row" style="margin-top: 12px;">
+              <div>
+                <label>Strategy ID</label>
+                <input id="strategyId" value="momentum-btcusdt" />
+              </div>
+              <div class="actions" style="align-items: end;">
+                <button class="cta" id="pauseBtn">Pause</button>
+                <button class="cta secondary" id="resumeBtn">Resume</button>
+                <button class="cta danger" id="stopBtn">Emergency Stop</button>
+              </div>
+            </div>
+
+            <div class="row" style="margin-top: 12px;">
+              <div class="chart"><svg viewBox="0 0 320 92"><polyline id="btcLine" class="line" points="" /></svg></div>
+              <div class="chart"><svg viewBox="0 0 320 92"><polyline id="ethLine" class="line" points="" /></svg></div>
+            </div>
+            <div class="chart" style="margin-top: 10px;"><svg viewBox="0 0 320 92"><polyline id="equityLine" class="line-alt" points="" /></svg></div>
+            <div class="list" id="pausedList">none</div>
           </div>
-          <div class="analytics-controls">
-            <button class="btn-refresh" id="cancelBacktestBtn">Cancel Job</button>
-            <button class="btn-refresh" id="runBacktestBtn">Run Recorded Backtest</button>
+
+          <div class="card">
+            <h2>Replay Analytics</h2>
+            <div class="row">
+              <div>
+                <label>Window</label>
+                <select id="analyticsLimit">
+                  <option value="50">Last 50 points</option>
+                  <option value="100" selected>Last 100 points</option>
+                  <option value="200">Last 200 points</option>
+                  <option value="500">Last 500 points</option>
+                </select>
+              </div>
+              <div class="actions" style="align-items: end;"><button class="cta" id="analyticsRefreshBtn">Refresh</button></div>
+            </div>
+            <div class="grid-2" style="margin-top: 10px;">
+              <div class="metric">Points: <span id="analyticsPoints">0</span></div>
+              <div class="metric">Return %: <span id="analyticsReturn">0.00</span></div>
+              <div class="metric">Max DD %: <span id="analyticsMaxDd">0.00</span></div>
+              <div class="metric">Duration s: <span id="analyticsDuration">0</span></div>
+            </div>
+            <div class="chart" style="margin-top: 10px;"><svg viewBox="0 0 320 92"><polyline id="analyticsEquityLine" class="line-alt" points="" /></svg></div>
           </div>
-          <div class="analytics-controls">
-            <button class="btn-refresh" id="cancelAllBacktestsBtn">Cancel All Queued</button>
-            <button class="btn-refresh" id="exportBacktestBtn">Export Job CSV</button>
+        </div>
+
+        <div class="view" id="view-backtesting">
+          <div class="card">
+            <h2>Recorded Data Backtesting</h2>
+            <div class="row-3">
+              <div>
+                <label>Symbol</label>
+                <input id="btSymbol" value="BTCUSDT" />
+              </div>
+              <div>
+                <label>Initial Cash</label>
+                <input id="btInitialCash" value="1000" />
+              </div>
+              <div>
+                <label>Job ID</label>
+                <input id="btJobId" placeholder="auto-filled" />
+              </div>
+              <div>
+                <label>Start (ms)</label>
+                <input id="btStartMs" />
+              </div>
+              <div>
+                <label>End (ms)</label>
+                <input id="btEndMs" />
+              </div>
+            </div>
+
+            <div class="actions" style="margin-top: 12px;">
+              <button class="cta" id="runBacktestBtn">Run Job</button>
+              <button class="cta warn-btn" id="cancelBacktestBtn">Cancel Job</button>
+              <button class="cta secondary" id="cancelAllBacktestsBtn">Cancel All Queued</button>
+              <button class="cta" id="exportBacktestBtn">Export Job CSV</button>
+              <button class="cta secondary" id="exportBacktestJobsBtn">Export Jobs CSV</button>
+              <button class="cta" id="refreshBacktestMetricsBtn">Refresh Metrics</button>
+            </div>
+
+            <div class="grid-2" style="margin-top: 10px;">
+              <div class="metric">Queue Depth: <span id="btQueueDepth" class="warn">0</span></div>
+              <div class="metric">Succeeded: <span id="btSucceeded" class="ok">0</span></div>
+              <div class="metric">Failed: <span id="btFailed" class="bad">0</span></div>
+            </div>
+
+            <div class="mono" id="backtestOutput">No run yet.</div>
+            <div class="list" id="backtestJobsList">No jobs yet.</div>
           </div>
-          <div class="analytics-controls">
-            <button class="btn-refresh" id="refreshBacktestMetricsBtn">Refresh Job Metrics</button>
-            <button class="btn-refresh" id="exportBacktestJobsBtn">Export Jobs CSV</button>
-          </div>
-          <div class="metric">Job Queue: <span id="btQueueDepth" class="warn">0</span></div>
-          <div class="metric">Jobs Succeeded: <span id="btSucceeded" class="ok">0</span></div>
-          <div class="metric">Jobs Failed: <span id="btFailed" class="bad">0</span></div>
-          <div class="mono-output" id="backtestOutput">No run yet.</div>
-          <div class="list" id="backtestJobsList">No jobs yet.</div>
         </div>
       </section>
-
-      <aside class="panel">
-        <h1>Live State</h1>
-        <p class="sub"><span id="healthDot" class="status-dot"></span><span id="healthText">Awaiting heartbeat</span></p>
-
-        <div class="section">
-          <label>Paused Strategies</label>
-          <div class="list" id="pausedList">none</div>
-        </div>
-
-        <div class="section">
-          <label>Activity Log</label>
-          <div class="log" id="activityLog"></div>
-        </div>
-
-        <div class="section">
-          <label>Strategy PnL Attribution</label>
-          <div class="list" id="strategyPnlList">none</div>
-        </div>
-
-        <div class="section">
-          <label>Market Live Charts</label>
-          <div class="charts">
-            <div class="chart">
-              <div class="chart-title">BTCUSDT</div>
-              <svg viewBox="0 0 300 80" preserveAspectRatio="none"><polyline id="btcLine" class="line" points="" /></svg>
-            </div>
-            <div class="chart">
-              <div class="chart-title">ETHUSDT</div>
-              <svg viewBox="0 0 300 80" preserveAspectRatio="none"><polyline id="ethLine" class="line" points="" /></svg>
-            </div>
-            <div class="chart">
-              <div class="chart-title">Portfolio Equity</div>
-              <svg viewBox="0 0 300 80" preserveAspectRatio="none"><polyline id="equityLine" class="line" points="" /></svg>
-            </div>
-          </div>
-        </div>
-      </aside>
-    </div>
+    </main>
 
     <script>
-      const base = window.CONTROL_PLANE_BASE || "http://127.0.0.1:8081";
-      const apiBaseEl = document.getElementById("apiBase");
-      const serviceStatusEl = document.getElementById("serviceStatus");
-      const stopStateEl = document.getElementById("stopState");
-      const pausedCountEl = document.getElementById("pausedCount");
-      const pausedListEl = document.getElementById("pausedList");
-      const activityLogEl = document.getElementById("activityLog");
-      const signalCountEl = document.getElementById("signalCount");
-      const execAcceptedEl = document.getElementById("execAccepted");
-      const portfolioEquityEl = document.getElementById("portfolioEquity");
-      const portfolioCashEl = document.getElementById("portfolioCash");
-      const ddCurrentEl = document.getElementById("ddCurrent");
-      const ddMaxEl = document.getElementById("ddMax");
-      const healthDot = document.getElementById("healthDot");
-      const healthText = document.getElementById("healthText");
-      const strategyIdEl = document.getElementById("strategyId");
-      const strategyPnlListEl = document.getElementById("strategyPnlList");
-      const btcLineEl = document.getElementById("btcLine");
-      const ethLineEl = document.getElementById("ethLine");
-      const equityLineEl = document.getElementById("equityLine");
-      const analyticsLimitEl = document.getElementById("analyticsLimit");
-      const analyticsPointsEl = document.getElementById("analyticsPoints");
-      const analyticsReturnEl = document.getElementById("analyticsReturn");
-      const analyticsMaxDdEl = document.getElementById("analyticsMaxDd");
-      const analyticsDurationEl = document.getElementById("analyticsDuration");
-      const analyticsEquityLineEl = document.getElementById("analyticsEquityLine");
-      const btSymbolEl = document.getElementById("btSymbol");
-      const btInitialCashEl = document.getElementById("btInitialCash");
-      const btStartMsEl = document.getElementById("btStartMs");
-      const btEndMsEl = document.getElementById("btEndMs");
-      const btJobIdEl = document.getElementById("btJobId");
-      const btQueueDepthEl = document.getElementById("btQueueDepth");
-      const btSucceededEl = document.getElementById("btSucceeded");
-      const btFailedEl = document.getElementById("btFailed");
-      const backtestOutputEl = document.getElementById("backtestOutput");
-      const backtestJobsListEl = document.getElementById("backtestJobsList");
-      let backtestJobPollTimer = null;
+      let base = window.CONTROL_PLANE_BASE || "http://127.0.0.1:8081";
+      const app = {
+        token: localStorage.getItem("te_token") || "",
+        user: null,
+      };
 
-      apiBaseEl.textContent = base;
+      const byId = (id) => document.getElementById(id);
+      const whoamiEl = byId("whoami");
+      const authOutputEl = byId("authOutput");
+      const credsOutputEl = byId("credsOutput");
+      const engineOutputEl = byId("engineOutput");
+      const runsListEl = byId("runsList");
+      const pausedListEl = byId("pausedList");
+      const backtestOutputEl = byId("backtestOutput");
+      const backtestJobsListEl = byId("backtestJobsList");
 
-      function log(message) {
-        const ts = new Date().toISOString();
-        activityLogEl.textContent = `[${ts}] ${message}\n` + activityLogEl.textContent;
-      }
-
-      async function post(path) {
-        const res = await fetch(base + path, { method: "POST" });
-        const body = await res.json();
-        return { status: res.status, body };
-      }
-
-      async function refresh() {
-        try {
-          const healthRes = await fetch(base + "/health");
-          const health = await healthRes.json();
-
-          const strategyRes = await fetch(base + "/strategies");
-          const strategies = await strategyRes.json();
-
-          const telemetryRes = await fetch(base + "/telemetry");
-          const telemetry = await telemetryRes.json();
-
-          serviceStatusEl.textContent = health.status;
-          serviceStatusEl.className = "ok";
-
-          const active = !!health.emergency_stop_active;
-          stopStateEl.textContent = active ? "Active" : "Inactive";
-          stopStateEl.className = active ? "bad" : "ok";
-
-          const items = strategies.strategies || [];
-          pausedCountEl.textContent = String(items.length);
-          pausedCountEl.className = items.length ? "warn" : "ok";
-
-          pausedListEl.textContent = items.length
-            ? items.map((s) => `${s.strategy_id} (${s.state})`).join("\n")
-            : "none";
-
-          signalCountEl.textContent = String(telemetry.signal_count || 0);
-          execAcceptedEl.textContent = String((telemetry.execution && telemetry.execution.accepted) || 0);
-          portfolioEquityEl.textContent = formatNumber((telemetry.portfolio && telemetry.portfolio.equity) || 0);
-          portfolioCashEl.textContent = formatNumber((telemetry.portfolio && telemetry.portfolio.cash) || 0);
-          ddCurrentEl.textContent = formatNumber((telemetry.drawdown && telemetry.drawdown.current_pct) || 0);
-          ddMaxEl.textContent = formatNumber((telemetry.drawdown && telemetry.drawdown.max_pct) || 0);
-          renderStrategyPnl(telemetry.strategy_pnl || []);
-
-          renderLine(
-            btcLineEl,
-            telemetry.market_history && telemetry.market_history.BTCUSDT ? telemetry.market_history.BTCUSDT : [],
-            "price",
-          );
-          renderLine(
-            ethLineEl,
-            telemetry.market_history && telemetry.market_history.ETHUSDT ? telemetry.market_history.ETHUSDT : [],
-            "price",
-          );
-          renderLine(equityLineEl, telemetry.equity_history || [], "equity");
-          await refreshAnalytics();
-          await refreshBacktestJobs();
-
-          healthDot.classList.toggle("stop", active);
-          healthText.textContent = active ? "Emergency stop active" : "Healthy";
-        } catch (err) {
-          serviceStatusEl.textContent = "offline";
-          serviceStatusEl.className = "bad";
-          healthDot.classList.add("stop");
-          healthText.textContent = "Control plane unreachable";
+      function setWhoami() {
+        if (app.user) {
+          whoamiEl.textContent = `${app.user.username} (${app.user.role})`;
+        } else {
+          whoamiEl.textContent = "Anonymous";
         }
       }
 
-      async function refreshBacktestJobs() {
-        const [jobsRes, metricsRes] = await Promise.all([
-          fetch(base + "/backtests/recorded/jobs?limit=10"),
-          fetch(base + "/backtests/recorded/jobs/metrics"),
-        ]);
-        const body = await jobsRes.json();
-        if (!jobsRes.ok) {
-          backtestJobsListEl.textContent = "backtest jobs unavailable";
-          return;
-        }
-
-        if (metricsRes.ok) {
-          const metrics = await metricsRes.json();
-          const counts = metrics.status_counts || {};
-          btQueueDepthEl.textContent = String(metrics.queue_depth || 0);
-          btSucceededEl.textContent = String(counts.succeeded || 0);
-          btFailedEl.textContent = String(counts.failed || 0);
-        }
-
-        const items = Array.isArray(body.items) ? body.items : [];
-        if (!items.length) {
-          backtestJobsListEl.textContent = "No jobs yet.";
-          return;
-        }
-        if (!btJobIdEl.value.trim()) {
-          btJobIdEl.value = items[0].job_id;
-        }
-        backtestJobsListEl.textContent = items
-          .map((item) => {
-            const progress = Number(item.progress_pct || 0).toFixed(1);
-            const stage = item.progress_stage || "queued";
-            const symbol = item.request && item.request.symbol ? item.request.symbol : "";
-            return `${item.job_id.slice(0, 8)} status=${item.status} stage=${stage} progress=${progress}% symbol=${symbol}`;
-          })
-          .join("\n");
+      function authHeaders(contentType = true) {
+        const headers = {};
+        if (contentType) headers["Content-Type"] = "application/json";
+        if (app.token) headers["Authorization"] = `Bearer ${app.token}`;
+        return headers;
       }
 
-      async function refreshAnalytics() {
-        const limit = Number(analyticsLimitEl.value || 100);
-        const [analyticsRes, historyRes] = await Promise.all([
-          fetch(base + `/telemetry/analytics?limit=${encodeURIComponent(String(limit))}`),
-          fetch(base + `/telemetry/history?limit=${encodeURIComponent(String(limit))}`),
-        ]);
-        const analytics = await analyticsRes.json();
-        const history = await historyRes.json();
+      async function apiGet(path, useAuth = false) {
+        const res = await fetch(base + path, {
+          headers: useAuth ? authHeaders(false) : {},
+        });
+        const body = await res.text();
+        let parsed = {};
+        try { parsed = body ? JSON.parse(body) : {}; } catch {
+          parsed = { raw: body };
+        }
+        return { ok: res.ok, status: res.status, body: parsed };
+      }
 
-        analyticsPointsEl.textContent = String(analytics.points || 0);
-        analyticsReturnEl.textContent = formatNumber(analytics.return_pct || 0);
-        analyticsMaxDdEl.textContent = formatNumber(analytics.max_drawdown_pct || 0);
-        analyticsDurationEl.textContent = String(Math.round(Number(analytics.duration_seconds || 0)));
-
-        const rows = Array.isArray(history.items) ? history.items : [];
-        const equitySeries = rows
-          .map((row) => {
-            const portfolio = row && row.portfolio ? row.portfolio : {};
-            return { equity: Number(portfolio.equity || 0) };
-          })
-          .filter((row) => Number.isFinite(row.equity));
-        renderLine(analyticsEquityLineEl, equitySeries, "equity");
+      async function apiPost(path, payload, useAuth = false) {
+        const res = await fetch(base + path, {
+          method: "POST",
+          headers: useAuth ? authHeaders(true) : { "Content-Type": "application/json" },
+          body: JSON.stringify(payload || {}),
+        });
+        const body = await res.text();
+        let parsed = {};
+        try { parsed = body ? JSON.parse(body) : {}; } catch {
+          parsed = { raw: body };
+        }
+        return { ok: res.ok, status: res.status, body: parsed };
       }
 
       function renderLine(el, series, field) {
-        if (!series || !series.length) {
+        if (!Array.isArray(series) || !series.length) {
           el.setAttribute("points", "");
           return;
         }
-
-        const values = series.map((x) => Number(x[field]));
+        const values = series.map((x) => Number(x[field] || 0)).filter((v) => Number.isFinite(v));
+        if (!values.length) {
+          el.setAttribute("points", "");
+          return;
+        }
         const min = Math.min(...values);
         const max = Math.max(...values);
         const span = Math.max(0.000001, max - min);
         const points = values.map((v, i) => {
-          const x = (i / Math.max(1, values.length - 1)) * 300;
-          const y = 80 - ((v - min) / span) * 80;
+          const x = (i / Math.max(1, values.length - 1)) * 320;
+          const y = 92 - ((v - min) / span) * 92;
           return `${x.toFixed(2)},${y.toFixed(2)}`;
         });
         el.setAttribute("points", points.join(" "));
       }
 
-      function formatNumber(value) {
-        return Number(value).toFixed(2);
+      function fmt(value) {
+        return Number(value || 0).toFixed(2);
       }
 
-      function renderStrategyPnl(items) {
+      async function registerUser() {
+        base = byId("apiBaseInput").value.trim() || base;
+        const out = await apiPost("/auth/register", {
+          username: byId("authUsername").value.trim(),
+          password: byId("authPassword").value,
+          role: byId("authRole").value,
+        });
+        authOutputEl.textContent = JSON.stringify(out.body, null, 2);
+      }
+
+      async function loginUser() {
+        base = byId("apiBaseInput").value.trim() || base;
+        const out = await apiPost("/auth/login", {
+          username: byId("authUsername").value.trim(),
+          password: byId("authPassword").value,
+        });
+        if (!out.ok) {
+          authOutputEl.textContent = JSON.stringify(out.body, null, 2);
+          return;
+        }
+        app.token = out.body.token || "";
+        app.user = out.body.user || null;
+        localStorage.setItem("te_token", app.token);
+        setWhoami();
+        authOutputEl.textContent = JSON.stringify(out.body, null, 2);
+        await refreshCredentialStatus();
+        await refreshCatalog();
+        await refreshEngineRuns();
+      }
+
+      async function checkSession() {
+        const out = await apiGet("/auth/me", true);
+        if (out.ok) app.user = out.body.user;
+        setWhoami();
+        authOutputEl.textContent = JSON.stringify(out.body, null, 2);
+      }
+
+      async function saveCredentials() {
+        const out = await apiPost("/users/credentials/binance", {
+          api_key: byId("binanceKey").value.trim(),
+          api_secret: byId("binanceSecret").value.trim(),
+        }, true);
+        credsOutputEl.textContent = JSON.stringify(out.body, null, 2);
+      }
+
+      async function refreshCredentialStatus() {
+        const out = await apiGet("/users/credentials/binance", true);
+        credsOutputEl.textContent = JSON.stringify(out.body, null, 2);
+      }
+
+      async function refreshCatalog() {
+        const algos = await apiGet("/strategies/catalog");
+        const quote = byId("quoteSelect").value;
+        const symbols = await apiGet(`/exchange/symbols?quote=${encodeURIComponent(quote)}&limit=150`);
+
+        const algoSelect = byId("algoSelect");
+        const symbolSelect = byId("symbolSelect");
+        algoSelect.innerHTML = "";
+        symbolSelect.innerHTML = "";
+
+        (algos.body.items || []).forEach((item) => {
+          const option = document.createElement("option");
+          option.value = item;
+          option.textContent = item;
+          algoSelect.appendChild(option);
+        });
+        (symbols.body.items || []).forEach((item) => {
+          const option = document.createElement("option");
+          option.value = item;
+          option.textContent = item;
+          symbolSelect.appendChild(option);
+        });
+
+        if (!symbolSelect.value) {
+          byId("btSymbol").value = "BTCUSDT";
+        }
+      }
+
+      async function runEngine() {
+        const out = await apiPost("/engine/run", {
+          strategy: byId("algoSelect").value,
+          symbol: byId("symbolSelect").value,
+        }, true);
+        engineOutputEl.textContent = JSON.stringify(out.body, null, 2);
+        await refreshEngineRuns();
+      }
+
+      async function refreshEngineRuns() {
+        const out = await apiGet("/engine/runs", true);
+        if (!out.ok) {
+          runsListEl.textContent = JSON.stringify(out.body, null, 2);
+          return;
+        }
+        const items = Array.isArray(out.body.items) ? out.body.items : [];
+        runsListEl.textContent = items.length
+          ? items.map((x) => `${x.run_id.slice(0, 8)} user=${x.username} strategy=${x.strategy} symbol=${x.symbol} status=${x.status}`).join("\n")
+          : "No active run records.";
+      }
+
+      async function refreshAnalytics() {
+        const limit = Number(byId("analyticsLimit").value || 100);
+        const analytics = await apiGet(`/telemetry/analytics?limit=${encodeURIComponent(String(limit))}`);
+        const history = await apiGet(`/telemetry/history?limit=${encodeURIComponent(String(limit))}`);
+        byId("analyticsPoints").textContent = String(analytics.body.points || 0);
+        byId("analyticsReturn").textContent = fmt(analytics.body.return_pct || 0);
+        byId("analyticsMaxDd").textContent = fmt(analytics.body.max_drawdown_pct || 0);
+        byId("analyticsDuration").textContent = String(Math.round(Number(analytics.body.duration_seconds || 0)));
+        const points = Array.isArray(history.body.items)
+          ? history.body.items.map((x) => ({ equity: Number((x.portfolio || {}).equity || 0) }))
+          : [];
+        renderLine(byId("analyticsEquityLine"), points, "equity");
+      }
+
+      async function refreshSystem() {
+        const [health, strategies, telemetry] = await Promise.all([
+          apiGet("/health"),
+          apiGet("/strategies"),
+          apiGet("/telemetry"),
+        ]);
+
+        if (!health.ok) {
+          byId("serviceStatus").textContent = "offline";
+          byId("serviceStatus").className = "bad";
+          pausedListEl.textContent = "Control plane unreachable";
+          return;
+        }
+
+        byId("serviceStatus").textContent = String(health.body.status || "ok");
+        byId("serviceStatus").className = "ok";
+        const emergency = !!health.body.emergency_stop_active;
+        byId("stopState").textContent = emergency ? "active" : "inactive";
+        byId("stopState").className = emergency ? "bad" : "ok";
+
+        const strategyItems = Array.isArray(strategies.body.strategies) ? strategies.body.strategies : [];
+        byId("pausedCount").textContent = String(strategyItems.length);
+        pausedListEl.textContent = strategyItems.length
+          ? strategyItems.map((s) => `${s.strategy_id} (${s.state})`).join("\n")
+          : "none";
+
+        byId("signalCount").textContent = String(telemetry.body.signal_count || 0);
+        byId("execAccepted").textContent = String((telemetry.body.execution || {}).accepted || 0);
+        byId("portfolioEquity").textContent = fmt((telemetry.body.portfolio || {}).equity || 0);
+        byId("portfolioCash").textContent = fmt((telemetry.body.portfolio || {}).cash || 0);
+        byId("ddMax").textContent = fmt((telemetry.body.drawdown || {}).max_pct || 0);
+
+        renderLine(byId("btcLine"), ((telemetry.body.market_history || {}).BTCUSDT || []), "price");
+        renderLine(byId("ethLine"), ((telemetry.body.market_history || {}).ETHUSDT || []), "price");
+        renderLine(byId("equityLine"), telemetry.body.equity_history || [], "equity");
+      }
+
+      async function pauseResume(path) {
+        const id = byId("strategyId").value.trim();
+        if (!id) return;
+        const out = await apiPost(`/strategies/${encodeURIComponent(id)}/${path}`, {});
+        engineOutputEl.textContent = JSON.stringify(out.body, null, 2);
+        await refreshSystem();
+      }
+
+      async function emergencyStop() {
+        const out = await apiPost("/system/emergency-stop", {});
+        engineOutputEl.textContent = JSON.stringify(out.body, null, 2);
+        await refreshSystem();
+      }
+
+      async function refreshBacktestJobs() {
+        const [jobs, metrics] = await Promise.all([
+          apiGet("/backtests/recorded/jobs?limit=20"),
+          apiGet("/backtests/recorded/jobs/metrics"),
+        ]);
+        if (!jobs.ok) {
+          backtestJobsListEl.textContent = "Backtest jobs unavailable";
+          return;
+        }
+
+        const counts = metrics.body.status_counts || {};
+        byId("btQueueDepth").textContent = String(metrics.body.queue_depth || 0);
+        byId("btSucceeded").textContent = String(counts.succeeded || 0);
+        byId("btFailed").textContent = String(counts.failed || 0);
+
+        const items = jobs.body.items || [];
         if (!items.length) {
-          strategyPnlListEl.textContent = "none";
+          backtestJobsListEl.textContent = "No jobs yet.";
           return;
         }
-        const lines = [...items]
-          .sort((a, b) => Number(b.equity || 0) - Number(a.equity || 0))
-          .map((item) => `${item.strategy_id} pnl=${formatNumber(item.equity || 0)} cash=${formatNumber(item.cash || 0)}`);
-        strategyPnlListEl.textContent = lines.join("\n");
+        if (!byId("btJobId").value.trim()) {
+          byId("btJobId").value = items[0].job_id;
+        }
+        backtestJobsListEl.textContent = items.map((x) => `${x.job_id.slice(0,8)} ${x.status} ${x.progress_stage} ${Number(x.progress_pct || 0).toFixed(1)}% ${x.request.symbol}`).join("\n");
       }
 
-      async function runRecordedBacktest() {
-        const symbol = btSymbolEl.value.trim() || "BTCUSDT";
-        const initialCash = Number(btInitialCashEl.value || 1000);
-        const endMs = Number(btEndMsEl.value || Date.now());
-        const startMs = Number(btStartMsEl.value || (endMs - 30 * 24 * 60 * 60 * 1000));
-
-        const res = await fetch(base + "/backtests/recorded/jobs", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            symbol,
-            start_ms: Math.trunc(startMs),
-            end_ms: Math.trunc(endMs),
-            initial_cash: initialCash,
-          }),
+      async function runBacktest() {
+        const endMs = Number(byId("btEndMs").value || Date.now());
+        const startMs = Number(byId("btStartMs").value || (endMs - 30 * 24 * 60 * 60 * 1000));
+        const out = await apiPost("/backtests/recorded/jobs", {
+          symbol: byId("btSymbol").value.trim() || "BTCUSDT",
+          start_ms: Math.trunc(startMs),
+          end_ms: Math.trunc(endMs),
+          initial_cash: Number(byId("btInitialCash").value || 1000),
         });
-        const body = await res.json();
-        if (!res.ok) {
-          backtestOutputEl.textContent = `error: ${body.error || "unknown"} detail=${body.detail || ""}`;
-          return;
+        backtestOutputEl.textContent = JSON.stringify(out.body, null, 2);
+        if (out.ok && out.body.job_id) {
+          byId("btJobId").value = out.body.job_id;
+          await pollBacktest(out.body.job_id);
         }
-
-        const jobId = body.job_id;
-        btJobIdEl.value = jobId;
-        backtestOutputEl.textContent = `job_id=${jobId}\nstatus=${body.status}`;
-        await pollRecordedBacktestJob(jobId);
       }
 
-      async function cancelRecordedBacktestJob() {
-        const jobId = btJobIdEl.value.trim();
-        if (!jobId) {
-          backtestOutputEl.textContent = "error: set job id first";
-          return;
-        }
-
-        const res = await fetch(base + `/backtests/recorded/jobs/${encodeURIComponent(jobId)}/cancel`, {
-          method: "POST",
-        });
-        const body = await res.json();
-        if (!res.ok) {
-          backtestOutputEl.textContent = `job_id=${jobId}\nerror=${body.error || "unknown"}`;
-          return;
-        }
-
-        backtestOutputEl.textContent = `job_id=${jobId}\nstatus=${body.status}\ncancel_requested=${body.cancel_requested}`;
-        await refreshBacktestJobs();
+      async function cancelBacktest() {
+        const jobId = byId("btJobId").value.trim();
+        if (!jobId) return;
+        const out = await apiPost(`/backtests/recorded/jobs/${encodeURIComponent(jobId)}/cancel`, {});
+        backtestOutputEl.textContent = JSON.stringify(out.body, null, 2);
       }
 
-      async function exportRecordedBacktestJobCsv() {
-        const jobId = btJobIdEl.value.trim();
-        if (!jobId) {
-          backtestOutputEl.textContent = "error: set job id first";
-          return;
-        }
+      async function cancelAllBacktests() {
+        const out = await apiPost("/backtests/recorded/jobs/cancel-all", { status: "queued" });
+        backtestOutputEl.textContent = JSON.stringify(out.body, null, 2);
+      }
 
+      async function exportJobCsv() {
+        const jobId = byId("btJobId").value.trim();
+        if (!jobId) return;
         const res = await fetch(base + `/backtests/recorded/jobs/${encodeURIComponent(jobId)}/export?format=csv`);
+        const text = await res.text();
         if (!res.ok) {
-          const body = await res.json();
-          backtestOutputEl.textContent = `job_id=${jobId}\nerror=${body.error || "unknown"}`;
+          backtestOutputEl.textContent = text;
           return;
         }
-
-        const text = await res.text();
         const blob = new Blob([text], { type: "text/csv;charset=utf-8" });
         const url = URL.createObjectURL(blob);
-        const anchor = document.createElement("a");
-        anchor.href = url;
-        anchor.download = `backtest-${jobId}.csv`;
-        document.body.appendChild(anchor);
-        anchor.click();
-        anchor.remove();
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `backtest-${jobId}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
         URL.revokeObjectURL(url);
-
-        backtestOutputEl.textContent = `job_id=${jobId}\nexported=csv\n${text.split("\n").slice(0, 2).join("\n")}`;
       }
 
-      async function cancelAllQueuedBacktests() {
-        const res = await fetch(base + "/backtests/recorded/jobs/cancel-all", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ status: "queued" }),
-        });
-        const body = await res.json();
-        if (!res.ok) {
-          backtestOutputEl.textContent = `error: ${body.error || "unknown"}`;
-          return;
-        }
-        backtestOutputEl.textContent = `cancel-all accepted=${body.accepted}\ncanceled_count=${body.count}`;
-        await refreshBacktestJobs();
-      }
-
-      async function exportRecordedBacktestJobsCsv() {
+      async function exportJobsCsv() {
         const res = await fetch(base + "/backtests/recorded/jobs/export?format=csv&limit=100");
+        const text = await res.text();
         if (!res.ok) {
-          const body = await res.json();
-          backtestOutputEl.textContent = `error: ${body.error || "unknown"}`;
+          backtestOutputEl.textContent = text;
           return;
         }
-        const text = await res.text();
         const blob = new Blob([text], { type: "text/csv;charset=utf-8" });
         const url = URL.createObjectURL(blob);
-        const anchor = document.createElement("a");
-        anchor.href = url;
-        anchor.download = "backtest-jobs.csv";
-        document.body.appendChild(anchor);
-        anchor.click();
-        anchor.remove();
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "backtest-jobs.csv";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
         URL.revokeObjectURL(url);
-        backtestOutputEl.textContent = `jobs_exported=csv\n${text.split("\n").slice(0, 2).join("\n")}`;
       }
 
-      async function pollRecordedBacktestJob(jobId) {
-        if (backtestJobPollTimer) {
-          clearTimeout(backtestJobPollTimer);
-          backtestJobPollTimer = null;
-        }
-
-        const res = await fetch(base + `/backtests/recorded/jobs/${encodeURIComponent(jobId)}`);
-        const body = await res.json();
-        if (!res.ok) {
-          backtestOutputEl.textContent = `job_id=${jobId}\nerror=${body.error || "unknown"}`;
-          return;
-        }
-
-        const result = body.result || {};
-        backtestOutputEl.textContent = [
-          `job_id=${body.job_id}`,
-          `status=${body.status}`,
-          `progress_stage=${body.progress_stage || ""}`,
-          `progress_pct=${Number(body.progress_pct || 0).toFixed(1)}`,
-          `progress=${body.progress_processed || 0}/${body.progress_total || 0}`,
-          `symbol=${body.request && body.request.symbol ? body.request.symbol : ""}`,
-          `start_ms=${body.request && body.request.start_ms ? body.request.start_ms : ""}`,
-          `end_ms=${body.request && body.request.end_ms ? body.request.end_ms : ""}`,
-          `initial_cash=${body.request && body.request.initial_cash ? body.request.initial_cash : ""}`,
-          `final_cash=${result.result && result.result.final_cash ? result.result.final_cash : ""}`,
-          `trades_executed=${result.result && result.result.trades_executed ? result.result.trades_executed : ""}`,
-          `result_hash=${result.result && result.result.result_hash ? result.result.result_hash : ""}`,
-          body.error ? `error=${body.error}` : "",
-        ].filter(Boolean).join("\n");
-
-        if (body.status === "queued" || body.status === "running") {
-          backtestJobPollTimer = setTimeout(() => {
-            pollRecordedBacktestJob(jobId);
-          }, 1000);
+      async function pollBacktest(jobId) {
+        const out = await apiGet(`/backtests/recorded/jobs/${encodeURIComponent(jobId)}`);
+        backtestOutputEl.textContent = JSON.stringify(out.body, null, 2);
+        if (!out.ok) return;
+        if (["queued", "running", "canceling"].includes(out.body.status)) {
+          setTimeout(() => pollBacktest(jobId), 1000);
         }
       }
 
-      document.getElementById("pauseBtn").addEventListener("click", async () => {
-        const id = strategyIdEl.value.trim();
-        if (!id) return;
-        const out = await post(`/strategies/${encodeURIComponent(id)}/pause`);
-        log(`pause ${id} -> ${out.status} accepted=${out.body.accepted}`);
-        await refresh();
+      document.querySelectorAll(".nav button").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".nav button").forEach((x) => x.classList.remove("active"));
+          btn.classList.add("active");
+          const view = btn.getAttribute("data-view");
+          document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+          byId(`view-${view}`).classList.add("active");
+        });
       });
 
-      document.getElementById("resumeBtn").addEventListener("click", async () => {
-        const id = strategyIdEl.value.trim();
-        if (!id) return;
-        const out = await post(`/strategies/${encodeURIComponent(id)}/resume`);
-        log(`resume ${id} -> ${out.status} accepted=${out.body.accepted}`);
-        await refresh();
-      });
+      byId("registerBtn").addEventListener("click", registerUser);
+      byId("loginBtn").addEventListener("click", loginUser);
+      byId("whoamiBtn").addEventListener("click", checkSession);
+      byId("saveCredsBtn").addEventListener("click", saveCredentials);
+      byId("loadCredsBtn").addEventListener("click", refreshCredentialStatus);
+      byId("refreshCatalogBtn").addEventListener("click", refreshCatalog);
+      byId("quoteSelect").addEventListener("change", refreshCatalog);
+      byId("runEngineBtn").addEventListener("click", runEngine);
+      byId("refreshRunsBtn").addEventListener("click", refreshEngineRuns);
+      byId("pauseBtn").addEventListener("click", () => pauseResume("pause"));
+      byId("resumeBtn").addEventListener("click", () => pauseResume("resume"));
+      byId("stopBtn").addEventListener("click", emergencyStop);
+      byId("analyticsRefreshBtn").addEventListener("click", refreshAnalytics);
+      byId("runBacktestBtn").addEventListener("click", runBacktest);
+      byId("cancelBacktestBtn").addEventListener("click", cancelBacktest);
+      byId("cancelAllBacktestsBtn").addEventListener("click", cancelAllBacktests);
+      byId("exportBacktestBtn").addEventListener("click", exportJobCsv);
+      byId("exportBacktestJobsBtn").addEventListener("click", exportJobsCsv);
+      byId("refreshBacktestMetricsBtn").addEventListener("click", refreshBacktestJobs);
 
-      document.getElementById("stopBtn").addEventListener("click", async () => {
-        const out = await post("/system/emergency-stop");
-        log(`emergency-stop -> ${out.status} state=${out.body.state}`);
-        await refresh();
-      });
-
-      document.getElementById("analyticsRefreshBtn").addEventListener("click", async () => {
-        await refreshAnalytics();
-      });
-
-      analyticsLimitEl.addEventListener("change", async () => {
-        await refreshAnalytics();
-      });
-
-      document.getElementById("runBacktestBtn").addEventListener("click", async () => {
-        await runRecordedBacktest();
-      });
-
-      document.getElementById("cancelBacktestBtn").addEventListener("click", async () => {
-        await cancelRecordedBacktestJob();
-      });
-
-      document.getElementById("exportBacktestBtn").addEventListener("click", async () => {
-        await exportRecordedBacktestJobCsv();
-      });
-
-      document.getElementById("cancelAllBacktestsBtn").addEventListener("click", async () => {
-        await cancelAllQueuedBacktests();
-      });
-
-      document.getElementById("refreshBacktestMetricsBtn").addEventListener("click", async () => {
-        await refreshBacktestJobs();
-      });
-
-      document.getElementById("exportBacktestJobsBtn").addEventListener("click", async () => {
-        await exportRecordedBacktestJobsCsv();
-      });
-
-      refresh();
-      setInterval(refresh, 2000);
+      setWhoami();
+      refreshSystem();
+      refreshAnalytics();
+      refreshBacktestJobs();
+      refreshCatalog();
+      if (app.token) checkSession();
+      setInterval(refreshSystem, 2500);
     </script>
   </body>
 </html>

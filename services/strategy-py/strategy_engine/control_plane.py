@@ -4,14 +4,21 @@ from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
+import base64
+import hashlib
+import hmac
 import inspect
 import json
+import os
 import re
+import secrets
+import sqlite3
 import threading
 import traceback
 import uuid
 from urllib.parse import parse_qs, urlsplit
-from typing import Callable
+from urllib import request as urllib_request
+from typing import Callable, cast
 
 from .event_bus import EventPublisher
 
@@ -34,6 +41,19 @@ class ControlPlaneState:
     telemetry_analytics_provider: Callable[[int], dict[str, object]] | None = None
     recorded_backtest_runner: Callable[[str, int, int, float], dict[str, object]] | None = None
     recorded_backtest_jobs: "BacktestJobManager | None" = None
+    auth_manager: "AuthManager | None" = None
+    strategy_catalog: list[str] = field(
+        default_factory=lambda: [
+            "momentum",
+            "mean-reversion",
+            "market-making",
+            "arbitrage",
+            "grid",
+            "dca",
+        ]
+    )
+    exchange_symbols_provider: Callable[[str, int], list[str]] | None = None
+    engine_run_manager: "EngineRunManager" = field(default_factory=lambda: EngineRunManager())
 
     @staticmethod
     def load(path: Path, event_publisher: EventPublisher | None = None) -> "ControlPlaneState":
@@ -230,18 +250,22 @@ class BacktestJobManager:
             payload = json.loads(body)
             if not isinstance(payload, dict):
                 continue
+            request_payload = payload.get("request")
+            request_data = request_payload if isinstance(request_payload, dict) else {}
+            result_payload = payload.get("result")
+            result_data = result_payload if isinstance(result_payload, dict) else None
             job = BacktestJob(
                 job_id=str(payload.get("job_id", "")),
                 status=str(payload.get("status", "")),
                 submitted_at=str(payload.get("submitted_at", "")),
                 started_at=payload.get("started_at") if isinstance(payload.get("started_at"), str) else None,
                 finished_at=payload.get("finished_at") if isinstance(payload.get("finished_at"), str) else None,
-                request=payload.get("request") if isinstance(payload.get("request"), dict) else {},
-                result=payload.get("result") if isinstance(payload.get("result"), dict) else None,
+                request=cast(dict[str, object], request_data),
+                result=cast(dict[str, object] | None, result_data),
                 error=payload.get("error") if isinstance(payload.get("error"), str) else None,
                 cancel_requested=bool(payload.get("cancel_requested", False)),
-                progress_processed=int(payload.get("progress_processed", 0)),
-                progress_total=int(payload.get("progress_total", 0)),
+                progress_processed=_as_int(payload.get("progress_processed"), 0),
+                progress_total=_as_int(payload.get("progress_total"), 0),
                 progress_pct=float(payload.get("progress_pct", 0.0)),
                 progress_stage=str(payload.get("progress_stage", "queued")),
             )
@@ -367,7 +391,11 @@ class BacktestJobManager:
 
         try:
             if self._runner_accepts_progress:
-                result = self._runner(symbol, start_ms, end_ms, initial_cash, _progress)
+                progress_runner = cast(
+                    Callable[[str, int, int, float, Callable[[int, int, str], None]], dict[str, object]],
+                    self._runner,
+                )
+                result = progress_runner(symbol, start_ms, end_ms, initial_cash, _progress)
             else:
                 result = self._runner(symbol, start_ms, end_ms, initial_cash)
             with self._lock:
@@ -510,7 +538,8 @@ class BacktestJobManager:
         rows: list[dict[str, object]] = []
         for job in self.list(limit=limit, status=status):
             result = job.result if isinstance(job.result, dict) else {}
-            nested = result.get("result") if isinstance(result.get("result"), dict) else {}
+            nested_raw = result.get("result")
+            nested = nested_raw if isinstance(nested_raw, dict) else {}
             rows.append(
                 {
                     "job_id": job.job_id,
@@ -548,12 +577,265 @@ class BacktestJobManager:
         }
 
 
+@dataclass
+class EngineRun:
+    run_id: str
+    user_id: int
+    username: str
+    strategy: str
+    symbol: str
+    status: str
+    created_at: str
+    exchange: str = "binance"
+
+
+class EngineRunManager:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._items: dict[str, EngineRun] = {}
+
+    def create(self, *, user_id: int, username: str, strategy: str, symbol: str) -> EngineRun:
+        run = EngineRun(
+            run_id=str(uuid.uuid4()),
+            user_id=user_id,
+            username=username,
+            strategy=strategy,
+            symbol=symbol,
+            status="running",
+            created_at=_now_iso(),
+        )
+        with self._lock:
+            self._items[run.run_id] = run
+        return run
+
+    def list(self, *, user_id: int | None = None) -> list[EngineRun]:
+        with self._lock:
+            values = list(self._items.values())
+        values.sort(key=lambda item: item.created_at, reverse=True)
+        if user_id is None:
+            return values
+        return [item for item in values if item.user_id == user_id]
+
+
+class AuthManager:
+    def __init__(self, db_path: Path) -> None:
+        self._db_path = db_path
+        self._lock = threading.Lock()
+        self._init_db()
+
+    def _conn(self) -> sqlite3.Connection:
+        self._db_path.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(self._db_path)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def _init_db(self) -> None:
+        with self._lock:
+            with self._conn() as conn:
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS users (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        username TEXT UNIQUE NOT NULL,
+                        password_hash TEXT NOT NULL,
+                        salt TEXT NOT NULL,
+                        role TEXT NOT NULL,
+                        created_at TEXT NOT NULL
+                    )
+                    """
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS sessions (
+                        token TEXT PRIMARY KEY,
+                        user_id INTEGER NOT NULL,
+                        created_at TEXT NOT NULL,
+                        FOREIGN KEY(user_id) REFERENCES users(id)
+                    )
+                    """
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS binance_credentials (
+                        user_id INTEGER PRIMARY KEY,
+                        api_key TEXT NOT NULL,
+                        api_secret TEXT NOT NULL,
+                        updated_at TEXT NOT NULL,
+                        FOREIGN KEY(user_id) REFERENCES users(id)
+                    )
+                    """
+                )
+
+    @staticmethod
+    def _hash_password(password: str, salt: bytes) -> str:
+        digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 120000)
+        return base64.b64encode(digest).decode("ascii")
+
+    @staticmethod
+    def _decode_b64(value: str) -> bytes:
+        return base64.b64decode(value.encode("ascii"))
+
+    def register(self, username: str, password: str, requested_role: str | None = None) -> dict[str, object]:
+        clean = username.strip().lower()
+        if len(clean) < 3:
+            raise ValueError("username must be at least 3 characters")
+        if len(password) < 8:
+            raise ValueError("password must be at least 8 characters")
+
+        role = requested_role if requested_role in {"admin", "local"} else "local"
+        with self._lock:
+            with self._conn() as conn:
+                existing_count = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
+                if int(existing_count) == 0:
+                    role = "admin"
+                salt = os.urandom(16)
+                salt_b64 = base64.b64encode(salt).decode("ascii")
+                password_hash = self._hash_password(password, salt)
+                try:
+                    cur = conn.execute(
+                        "INSERT INTO users(username, password_hash, salt, role, created_at) VALUES (?, ?, ?, ?, ?)",
+                        (clean, password_hash, salt_b64, role, _now_iso()),
+                    )
+                except sqlite3.IntegrityError as exc:
+                    raise ValueError("username already exists") from exc
+                if cur.lastrowid is None:
+                    raise ValueError("failed to persist user")
+                user_id = cur.lastrowid
+        return {"user_id": user_id, "username": clean, "role": role}
+
+    def login(self, username: str, password: str) -> dict[str, object]:
+        clean = username.strip().lower()
+        with self._lock:
+            with self._conn() as conn:
+                row = conn.execute(
+                    "SELECT id, username, role, password_hash, salt FROM users WHERE username = ?",
+                    (clean,),
+                ).fetchone()
+                if row is None:
+                    raise ValueError("invalid username or password")
+                digest = self._hash_password(password, self._decode_b64(str(row["salt"])))
+                if not hmac.compare_digest(digest, str(row["password_hash"])):
+                    raise ValueError("invalid username or password")
+                token = secrets.token_urlsafe(32)
+                conn.execute(
+                    "INSERT INTO sessions(token, user_id, created_at) VALUES (?, ?, ?)",
+                    (token, _as_int(row["id"]), _now_iso()),
+                )
+
+        return {
+            "token": token,
+            "user": {
+                "id": _as_int(row["id"]),
+                "username": str(row["username"]),
+                "role": str(row["role"]),
+            },
+        }
+
+    def user_from_token(self, token: str) -> dict[str, object] | None:
+        with self._lock:
+            with self._conn() as conn:
+                row = conn.execute(
+                    """
+                    SELECT u.id AS id, u.username AS username, u.role AS role
+                    FROM sessions s
+                    JOIN users u ON s.user_id = u.id
+                    WHERE s.token = ?
+                    """,
+                    (token,),
+                ).fetchone()
+        if row is None:
+            return None
+        return {"id": _as_int(row["id"]), "username": str(row["username"]), "role": str(row["role"])}
+
+    def set_binance_credentials(self, *, user_id: int, api_key: str, api_secret: str) -> None:
+        if not api_key.strip() or not api_secret.strip():
+            raise ValueError("api_key and api_secret are required")
+        with self._lock:
+            with self._conn() as conn:
+                conn.execute(
+                    """
+                    INSERT INTO binance_credentials(user_id, api_key, api_secret, updated_at)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT(user_id)
+                    DO UPDATE SET
+                        api_key = excluded.api_key,
+                        api_secret = excluded.api_secret,
+                        updated_at = excluded.updated_at
+                    """,
+                    (user_id, api_key.strip(), api_secret.strip(), _now_iso()),
+                )
+
+    def get_binance_credentials(self, *, user_id: int) -> dict[str, object] | None:
+        with self._lock:
+            with self._conn() as conn:
+                row = conn.execute(
+                    "SELECT api_key, api_secret, updated_at FROM binance_credentials WHERE user_id = ?",
+                    (user_id,),
+                ).fetchone()
+        if row is None:
+            return None
+        key = str(row["api_key"])
+        secret = str(row["api_secret"])
+        return {
+            "api_key_masked": f"{key[:4]}...{key[-4:]}" if len(key) >= 8 else "***",
+            "api_secret_masked": f"{secret[:2]}...{secret[-2:]}" if len(secret) >= 4 else "***",
+            "updated_at": str(row["updated_at"]),
+            "has_credentials": True,
+        }
+
+
+def fetch_binance_symbols(quote_asset: str = "USDT", limit: int = 200) -> list[str]:
+    q = quote_asset.strip().upper() if quote_asset.strip() else "USDT"
+    req = urllib_request.Request("https://api.binance.com/api/v3/exchangeInfo", method="GET")
+    with urllib_request.urlopen(req, timeout=10) as response:  # nosec B310
+        payload = json.loads(response.read().decode("utf-8"))
+    symbols = payload.get("symbols") if isinstance(payload, dict) else []
+    out: list[str] = []
+    if isinstance(symbols, list):
+        for item in symbols:
+            if not isinstance(item, dict):
+                continue
+            if str(item.get("status", "")) != "TRADING":
+                continue
+            if str(item.get("quoteAsset", "")) != q:
+                continue
+            symbol = item.get("symbol")
+            if isinstance(symbol, str):
+                out.append(symbol)
+                if len(out) >= max(1, limit):
+                    break
+    return out
+
+
 def _build_handler(state: ControlPlaneState) -> type[BaseHTTPRequestHandler]:
     class _Handler(BaseHTTPRequestHandler):
         def _cors_headers(self) -> None:
             self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Access-Control-Allow-Methods", "GET,POST,OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type,Authorization")
+
+        def _auth_manager(self) -> AuthManager:
+            if state.auth_manager is None:
+                state.auth_manager = AuthManager(Path("runtime/control-plane/auth.db"))
+            return state.auth_manager
+
+        def _bearer_token(self) -> str | None:
+            raw = self.headers.get("Authorization", "")
+            if not raw.startswith("Bearer "):
+                return None
+            token = raw[7:].strip()
+            return token if token else None
+
+        def _require_auth(self) -> dict[str, object] | None:
+            token = self._bearer_token()
+            if token is None:
+                self._respond(401, {"error": "unauthorized", "detail": "missing bearer token"})
+                return None
+            user = self._auth_manager().user_from_token(token)
+            if user is None:
+                self._respond(401, {"error": "unauthorized", "detail": "invalid token"})
+                return None
+            return user
 
         def _respond(self, status: int, payload: dict[str, object]) -> None:
             body = json.dumps(payload).encode("utf-8")
@@ -590,21 +872,73 @@ def _build_handler(state: ControlPlaneState) -> type[BaseHTTPRequestHandler]:
                 self._respond(200, state.strategies_payload())
                 return
             if path == "/telemetry":
-                payload = state.telemetry_provider() if state.telemetry_provider is not None else {}
-                self._respond(200, payload)
+                telemetry_payload = state.telemetry_provider() if state.telemetry_provider is not None else {}
+                self._respond(200, telemetry_payload)
+                return
+            if path == "/strategies/catalog":
+                self._respond(200, {"items": state.strategy_catalog})
+                return
+            if path == "/exchange/symbols":
+                quote = query.get("quote", ["USDT"])[0] or "USDT"
+                limit = min(max(_query_limit(query), 1), 500)
+                try:
+                    provider = state.exchange_symbols_provider or fetch_binance_symbols
+                    symbols = provider(str(quote), limit)
+                    self._respond(200, {"exchange": "binance", "quote": str(quote).upper(), "items": symbols})
+                    return
+                except Exception as exc:  # noqa: BLE001
+                    self._respond(502, {"error": "exchange_unavailable", "detail": str(exc)})
+                    return
+            if path == "/auth/me":
+                user = self._require_auth()
+                if user is None:
+                    return
+                self._respond(200, {"user": user})
+                return
+            if path == "/users/credentials/binance":
+                user = self._require_auth()
+                if user is None:
+                    return
+                creds = self._auth_manager().get_binance_credentials(user_id=_user_id(user))
+                self._respond(200, creds or {"has_credentials": False})
+                return
+            if path == "/engine/runs":
+                user = self._require_auth()
+                if user is None:
+                    return
+                as_admin = str(user.get("role")) == "admin"
+                items = state.engine_run_manager.list(user_id=None if as_admin else _user_id(user))
+                self._respond(
+                    200,
+                    {
+                        "items": [
+                            {
+                                "run_id": item.run_id,
+                                "user_id": item.user_id,
+                                "username": item.username,
+                                "strategy": item.strategy,
+                                "symbol": item.symbol,
+                                "status": item.status,
+                                "exchange": item.exchange,
+                                "created_at": item.created_at,
+                            }
+                            for item in items
+                        ]
+                    },
+                )
                 return
             if path == "/telemetry/history":
                 limit = _query_limit(query)
-                payload = (
+                history_items = (
                     state.telemetry_history_provider(limit)
                     if state.telemetry_history_provider is not None
                     else []
                 )
-                self._respond(200, {"items": payload})
+                self._respond(200, {"items": history_items})
                 return
             if path == "/telemetry/analytics":
                 limit = _query_limit(query)
-                payload = (
+                analytics_payload = (
                     state.telemetry_analytics_provider(limit)
                     if state.telemetry_analytics_provider is not None
                     else {
@@ -614,7 +948,7 @@ def _build_handler(state: ControlPlaneState) -> type[BaseHTTPRequestHandler]:
                         "duration_seconds": 0.0,
                     }
                 )
-                self._respond(200, payload)
+                self._respond(200, analytics_payload)
                 return
             if path == "/backtests/recorded":
                 if state.recorded_backtest_runner is None:
@@ -698,7 +1032,8 @@ def _build_handler(state: ControlPlaneState) -> type[BaseHTTPRequestHandler]:
                 fmt = (query.get("format", ["json"])[0] or "json").lower()
                 if fmt == "csv":
                     result = job.result if isinstance(job.result, dict) else {}
-                    nested = result.get("result") if isinstance(result.get("result"), dict) else {}
+                    nested_raw = result.get("result")
+                    nested = nested_raw if isinstance(nested_raw, dict) else {}
                     line = (
                         "job_id,status,symbol,start_ms,end_ms,initial_cash,final_cash,trades_executed,result_hash\n"
                         f"{job.job_id},{job.status},"
@@ -766,6 +1101,90 @@ def _build_handler(state: ControlPlaneState) -> type[BaseHTTPRequestHandler]:
                 self._respond(202, state.emergency_stop())
                 return
 
+            if self.path == "/auth/register":
+                try:
+                    payload = self._read_json_body()
+                    username = _body_required_str(payload, "username")
+                    password = _body_required_str(payload, "password")
+                    raw_role = payload.get("role")
+                    role: str | None = raw_role if isinstance(raw_role, str) else None
+                    user = self._auth_manager().register(username=username, password=password, requested_role=role)
+                except ValueError as exc:
+                    self._respond(400, {"error": "bad_request", "detail": str(exc)})
+                    return
+                self._respond(201, {"accepted": True, "user": user})
+                return
+
+            if self.path == "/auth/login":
+                try:
+                    payload = self._read_json_body()
+                    username = _body_required_str(payload, "username")
+                    password = _body_required_str(payload, "password")
+                    auth = self._auth_manager().login(username=username, password=password)
+                except ValueError as exc:
+                    self._respond(401, {"error": "unauthorized", "detail": str(exc)})
+                    return
+                self._respond(200, {"accepted": True, **auth})
+                return
+
+            if self.path == "/users/credentials/binance":
+                user = self._require_auth()
+                if user is None:
+                    return
+                try:
+                    payload = self._read_json_body()
+                    api_key = _body_required_str(payload, "api_key")
+                    api_secret = _body_required_str(payload, "api_secret")
+                    self._auth_manager().set_binance_credentials(
+                        user_id=_user_id(user),
+                        api_key=api_key,
+                        api_secret=api_secret,
+                    )
+                except ValueError as exc:
+                    self._respond(400, {"error": "bad_request", "detail": str(exc)})
+                    return
+                self._respond(202, {"accepted": True})
+                return
+
+            if self.path == "/engine/run":
+                user = self._require_auth()
+                if user is None:
+                    return
+                try:
+                    payload = self._read_json_body()
+                    strategy = _body_required_str(payload, "strategy")
+                    symbol = _body_required_str(payload, "symbol")
+                    if strategy not in state.strategy_catalog:
+                        raise ValueError("unsupported strategy")
+                    creds = self._auth_manager().get_binance_credentials(user_id=_user_id(user))
+                    if creds is None:
+                        self._respond(409, {"error": "missing_credentials", "detail": "binance credentials required"})
+                        return
+                except ValueError as exc:
+                    self._respond(400, {"error": "bad_request", "detail": str(exc)})
+                    return
+
+                run = state.engine_run_manager.create(
+                    user_id=_user_id(user),
+                    username=str(user["username"]),
+                    strategy=strategy,
+                    symbol=symbol,
+                )
+                self._respond(
+                    202,
+                    {
+                        "accepted": True,
+                        "run": {
+                            "run_id": run.run_id,
+                            "strategy": run.strategy,
+                            "symbol": run.symbol,
+                            "status": run.status,
+                            "created_at": run.created_at,
+                        },
+                    },
+                )
+                return
+
             if self.path == "/backtests/recorded/jobs":
                 if state.recorded_backtest_jobs is None:
                     self._respond(503, {"error": "backtest_runner_unavailable"})
@@ -819,7 +1238,8 @@ def _build_handler(state: ControlPlaneState) -> type[BaseHTTPRequestHandler]:
                     payload = self._read_json_body()
                 except ValueError:
                     payload = {}
-                status_filter = payload.get("status") if isinstance(payload.get("status"), str) else None
+                raw_status = payload.get("status")
+                status_filter: str | None = raw_status if isinstance(raw_status, str) else None
                 canceled = state.recorded_backtest_jobs.cancel_all(status_filter=status_filter)
                 self._respond(
                     202,
@@ -928,3 +1348,25 @@ def _body_required_float(payload: dict[str, object], key: str) -> float:
     if isinstance(raw, (int, float)):
         return float(raw)
     raise ValueError(f"invalid float body field: {key}")
+
+
+def _as_int(value: object, default: int | None = None) -> int:
+    if isinstance(value, bool):
+        return int(value)
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value)
+    if isinstance(value, str):
+        try:
+            return int(value)
+        except ValueError:
+            pass
+    if default is not None:
+        return default
+    raise ValueError("value is not convertible to int")
+
+
+def _user_id(user: dict[str, object]) -> int:
+    raw = user.get("id")
+    return _as_int(raw)

@@ -10,3 +10,5 @@
 8. [AKS IaC Design](08-aks-iac-design.md)
 9. [Security Model](09-security-model.md)
 10. [Observability and SRE](10-observability-sre.md)
+11. [Runtime Blueprint](11-runtime-blueprint.md)
+12. [Deployment Blueprint](12-deployment-blueprint.md)
