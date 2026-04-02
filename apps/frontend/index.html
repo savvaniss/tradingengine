@@ -4,80 +4,311 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Trading Engine Terminal</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
     <style>
       :root {
-        --bg: #0f172a;
-        --panel: #111827;
-        --accent: #22c55e;
-        --warning: #f59e0b;
-        --danger: #ef4444;
-        --text: #e5e7eb;
+        --bg-1: #0e1d19;
+        --bg-2: #10243a;
+        --panel: #0f1b2b;
+        --panel-elevated: #15263a;
+        --line: #2a415b;
+        --mint: #4ee1b1;
+        --amber: #ffcb69;
+        --red: #ff7a77;
+        --text: #eaf4ff;
+        --muted: #98b2ca;
       }
+
+      * { box-sizing: border-box; }
+
       body {
         margin: 0;
-        font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
-        background: radial-gradient(circle at 20% 20%, #1f2937, #0b1220 60%);
+        font-family: "Space Grotesk", "Segoe UI", sans-serif;
+        background:
+          radial-gradient(circle at 10% 10%, #1f5f4e 0%, transparent 35%),
+          radial-gradient(circle at 80% 0%, #1f3f75 0%, transparent 40%),
+          linear-gradient(130deg, var(--bg-1), var(--bg-2));
         color: var(--text);
       }
+
       .layout {
         min-height: 100vh;
         display: grid;
-        grid-template-columns: 2fr 1fr;
-        gap: 16px;
-        padding: 16px;
+        grid-template-columns: 1.6fr 1fr;
+        gap: 20px;
+        padding: 20px;
       }
+
       .panel {
-        background: color-mix(in srgb, var(--panel) 92%, black);
-        border: 1px solid #1f2937;
-        border-radius: 12px;
-        padding: 14px;
+        background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 93%, black), var(--panel-elevated));
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 16px;
+        box-shadow: 0 10px 35px rgba(0, 0, 0, 0.25);
+        opacity: 0;
+        transform: translateY(10px);
+        animation: reveal 0.5s ease forwards;
       }
+
+      .panel:nth-child(2) { animation-delay: 0.08s; }
+
+      @keyframes reveal {
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
       h1 {
-        margin: 0 0 8px;
-        font-size: 20px;
-        letter-spacing: 0.5px;
+        margin: 0;
+        font-size: 24px;
+        letter-spacing: 0.3px;
       }
+
+      .sub {
+        margin-top: 4px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
       .metrics {
-        display: flex;
-        gap: 8px;
-        flex-wrap: wrap;
+        margin-top: 14px;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
       }
+
       .metric {
-        background: #0b1324;
-        padding: 8px 10px;
-        border-radius: 8px;
-        border: 1px solid #23324a;
+        background: #0b1421;
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid #1e3348;
+        font-size: 12px;
+        font-family: "IBM Plex Mono", monospace;
+      }
+
+      .ok { color: var(--mint); }
+      .warn { color: var(--amber); }
+      .bad { color: var(--red); }
+
+      .section {
+        margin-top: 16px;
+        padding-top: 14px;
+        border-top: 1px dashed #2b3e52;
+      }
+
+      label {
+        display: block;
+        font-size: 12px;
+        color: var(--muted);
+        margin-bottom: 6px;
+      }
+
+      input {
+        width: 100%;
+        background: #0a1220;
+        color: var(--text);
+        border: 1px solid #29435c;
+        border-radius: 10px;
+        padding: 10px;
+        font-family: "IBM Plex Mono", monospace;
+      }
+
+      .row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-top: 10px;
+      }
+
+      button {
+        border: 0;
+        border-radius: 10px;
+        padding: 10px 12px;
+        cursor: pointer;
+        font-weight: 700;
+        font-family: "Space Grotesk", sans-serif;
+        transition: transform 0.12s ease, filter 0.12s ease;
+      }
+
+      button:hover {
+        transform: translateY(-1px);
+        filter: brightness(1.05);
+      }
+
+      .btn-pause { background: #3278ff; color: white; }
+      .btn-resume { background: #2ca57c; color: white; }
+      .btn-stop { background: #c84e56; color: white; width: 100%; margin-top: 10px; }
+
+      .list {
+        margin-top: 10px;
+        max-height: 160px;
+        overflow: auto;
+        border: 1px solid #29435c;
+        border-radius: 10px;
+        padding: 8px;
+        background: #0b1421;
+        font-family: "IBM Plex Mono", monospace;
         font-size: 12px;
       }
-      .ok { color: var(--accent); }
-      .warn { color: var(--warning); }
-      .bad { color: var(--danger); }
+
+      .log {
+        margin-top: 10px;
+        max-height: 200px;
+        overflow: auto;
+        background: #061018;
+        border: 1px solid #29435c;
+        border-radius: 10px;
+        padding: 8px;
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 12px;
+        line-height: 1.5;
+      }
+
+      .status-dot {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        margin-right: 8px;
+        background: var(--mint);
+      }
+
+      .status-dot.stop { background: var(--red); }
+
       @media (max-width: 900px) {
         .layout { grid-template-columns: 1fr; }
+        .metrics { grid-template-columns: 1fr; }
+        .row { grid-template-columns: 1fr; }
       }
     </style>
   </head>
   <body>
     <div class="layout">
       <section class="panel">
-        <h1>Operator Terminal (Phase 1 Skeleton)</h1>
-        <p>Live charting, orderbook, risk controls, and replay console will be implemented here.</p>
+        <h1>Control Plane Terminal</h1>
+        <p class="sub">Live strategy supervision, pause/resume controls, and emergency-stop governance.</p>
         <div class="metrics">
-          <div class="metric">Exchange Connectivity: <span class="ok">Healthy</span></div>
-          <div class="metric">Replay Engine: <span class="warn">Bootstrapping</span></div>
-          <div class="metric">Compliance Feed: <span class="ok">Enabled</span></div>
-          <div class="metric">Latency Budget: <span class="bad">Pending Calibration</span></div>
+          <div class="metric">API Base: <span id="apiBase"></span></div>
+          <div class="metric">Service: <span id="serviceStatus" class="warn">Checking</span></div>
+          <div class="metric">Emergency Stop: <span id="stopState" class="ok">Inactive</span></div>
+          <div class="metric">Paused Strategies: <span id="pausedCount" class="ok">0</span></div>
+        </div>
+
+        <div class="section">
+          <label for="strategyId">Strategy ID</label>
+          <input id="strategyId" placeholder="e.g. momentum-btcusdt" />
+          <div class="row">
+            <button class="btn-pause" id="pauseBtn">Pause Strategy</button>
+            <button class="btn-resume" id="resumeBtn">Resume Strategy</button>
+          </div>
+          <button class="btn-stop" id="stopBtn">Trigger Emergency Stop</button>
         </div>
       </section>
+
       <aside class="panel">
-        <h1>Roadmap</h1>
-        <ul>
-          <li>Realtime websocket state stream</li>
-          <li>Multi-strategy supervision panel</li>
-          <li>Backtest vs live attribution dashboard</li>
-          <li>Incident controls and emergency stop</li>
-        </ul>
+        <h1>Live State</h1>
+        <p class="sub"><span id="healthDot" class="status-dot"></span><span id="healthText">Awaiting heartbeat</span></p>
+
+        <div class="section">
+          <label>Paused Strategies</label>
+          <div class="list" id="pausedList">none</div>
+        </div>
+
+        <div class="section">
+          <label>Activity Log</label>
+          <div class="log" id="activityLog"></div>
+        </div>
       </aside>
     </div>
+
+    <script>
+      const base = window.CONTROL_PLANE_BASE || "http://127.0.0.1:8081";
+      const apiBaseEl = document.getElementById("apiBase");
+      const serviceStatusEl = document.getElementById("serviceStatus");
+      const stopStateEl = document.getElementById("stopState");
+      const pausedCountEl = document.getElementById("pausedCount");
+      const pausedListEl = document.getElementById("pausedList");
+      const activityLogEl = document.getElementById("activityLog");
+      const healthDot = document.getElementById("healthDot");
+      const healthText = document.getElementById("healthText");
+      const strategyIdEl = document.getElementById("strategyId");
+
+      apiBaseEl.textContent = base;
+
+      function log(message) {
+        const ts = new Date().toISOString();
+        activityLogEl.textContent = `[${ts}] ${message}\n` + activityLogEl.textContent;
+      }
+
+      async function post(path) {
+        const res = await fetch(base + path, { method: "POST" });
+        const body = await res.json();
+        return { status: res.status, body };
+      }
+
+      async function refresh() {
+        try {
+          const healthRes = await fetch(base + "/health");
+          const health = await healthRes.json();
+
+          const strategyRes = await fetch(base + "/strategies");
+          const strategies = await strategyRes.json();
+
+          serviceStatusEl.textContent = health.status;
+          serviceStatusEl.className = "ok";
+
+          const active = !!health.emergency_stop_active;
+          stopStateEl.textContent = active ? "Active" : "Inactive";
+          stopStateEl.className = active ? "bad" : "ok";
+
+          const items = strategies.strategies || [];
+          pausedCountEl.textContent = String(items.length);
+          pausedCountEl.className = items.length ? "warn" : "ok";
+
+          pausedListEl.textContent = items.length
+            ? items.map((s) => `${s.strategy_id} (${s.state})`).join("\n")
+            : "none";
+
+          healthDot.classList.toggle("stop", active);
+          healthText.textContent = active ? "Emergency stop active" : "Healthy";
+        } catch (err) {
+          serviceStatusEl.textContent = "offline";
+          serviceStatusEl.className = "bad";
+          healthDot.classList.add("stop");
+          healthText.textContent = "Control plane unreachable";
+        }
+      }
+
+      document.getElementById("pauseBtn").addEventListener("click", async () => {
+        const id = strategyIdEl.value.trim();
+        if (!id) return;
+        const out = await post(`/strategies/${encodeURIComponent(id)}/pause`);
+        log(`pause ${id} -> ${out.status} accepted=${out.body.accepted}`);
+        await refresh();
+      });
+
+      document.getElementById("resumeBtn").addEventListener("click", async () => {
+        const id = strategyIdEl.value.trim();
+        if (!id) return;
+        const out = await post(`/strategies/${encodeURIComponent(id)}/resume`);
+        log(`resume ${id} -> ${out.status} accepted=${out.body.accepted}`);
+        await refresh();
+      });
+
+      document.getElementById("stopBtn").addEventListener("click", async () => {
+        const out = await post("/system/emergency-stop");
+        log(`emergency-stop -> ${out.status} state=${out.body.state}`);
+        await refresh();
+      });
+
+      refresh();
+      setInterval(refresh, 2000);
+    </script>
   </body>
 </html>

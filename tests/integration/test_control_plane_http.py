@@ -1,0 +1,74 @@
+from __future__ import annotations
+
+import json
+from urllib import request as urllib_request
+from urllib.error import HTTPError
+
+from strategy_engine.control_plane import ControlPlaneState, start_control_plane_server
+
+
+def _json_get(url: str) -> tuple[int, dict]:
+    with urllib_request.urlopen(url, timeout=2) as response:  # nosec B310
+        return response.status, json.loads(response.read().decode("utf-8"))
+
+
+def _json_post(url: str) -> tuple[int, dict]:
+    req = urllib_request.Request(url=url, method="POST")
+    with urllib_request.urlopen(req, timeout=2) as response:  # nosec B310
+        return response.status, json.loads(response.read().decode("utf-8"))
+
+
+def _options(url: str) -> int:
+    req = urllib_request.Request(url=url, method="OPTIONS")
+    with urllib_request.urlopen(req, timeout=2) as response:  # nosec B310
+        return response.status
+
+
+def test_control_plane_http_endpoints_roundtrip() -> None:
+    state = ControlPlaneState()
+    server = start_control_plane_server(state, host="127.0.0.1", port=0)
+    host, port = server.server.server_address
+    base = f"http://{host}:{port}"
+
+    try:
+        code, health = _json_get(f"{base}/health")
+        assert code == 200
+        assert health["status"] == "ok"
+
+        code, paused = _json_post(f"{base}/strategies/alpha/pause")
+        assert code == 202
+        assert paused["accepted"] is True
+
+        code, strategies = _json_get(f"{base}/strategies")
+        assert code == 200
+        assert len(strategies["strategies"]) == 1
+        assert strategies["strategies"][0]["strategy_id"] == "alpha"
+
+        code, stopped = _json_post(f"{base}/system/emergency-stop")
+        assert code == 202
+        assert stopped["state"] == "emergency_stop_active"
+
+        code, resumed = _json_post(f"{base}/strategies/alpha/resume")
+        assert code == 202
+        assert resumed["accepted"] is False
+
+        code = _options(f"{base}/strategies/alpha/pause")
+        assert code == 204
+    finally:
+        server.stop()
+
+
+def test_control_plane_http_not_found() -> None:
+    state = ControlPlaneState()
+    server = start_control_plane_server(state, host="127.0.0.1", port=0)
+    host, port = server.server.server_address
+    base = f"http://{host}:{port}"
+
+    try:
+        try:
+            urllib_request.urlopen(f"{base}/missing", timeout=2)  # nosec B310
+            assert False, "expected HTTPError"
+        except HTTPError as exc:
+            assert exc.code == 404
+    finally:
+        server.stop()

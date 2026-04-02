@@ -96,6 +96,9 @@ Use stage for AKS version pin rehearsal, then promote the same `kubernetes_versi
 - Pre-trade risk evaluator: `services/strategy-py/strategy_engine/risk.py`
 - Execution pipeline with risk gate and lifecycle reconciliation: `services/strategy-py/strategy_engine/execution_pipeline.py`
 - Execution runtime orchestration loop (submit, track, reconcile): `services/strategy-py/strategy_engine/execution_runtime.py`
+- Control-plane HTTP endpoints (`/health`, strategy pause/resume, emergency stop): `services/strategy-py/strategy_engine/control_plane.py`
+- Strategy supervisor with signal generation and pause/emergency enforcement: `services/strategy-py/strategy_engine/strategy_supervisor.py`
+- Market feed bridge from topic stream to strategy loop: `services/strategy-py/strategy_engine/market_feed.py`
 - Exchange adapter interface and simulator: `services/strategy-py/strategy_engine/exchange.py`
 - Binance testnet adapter with signed submit/cancel/status and clock-drift guard: `services/strategy-py/strategy_engine/exchanges_binance.py`
 - Contract validator: `scripts/validate_contracts.py`
@@ -123,6 +126,39 @@ Run replay -> risk gate -> execution integration (with event store assertions):
 ```bash
 make replay-with-events
 ```
+
+Run control-plane server:
+
+```bash
+python -m strategy_engine --mode control-plane \
+   --host 127.0.0.1 --port 8081 \
+   --state-file runtime/control-plane/state.json \
+   --event-log runtime/control-plane/events.ndjson \
+   --contracts-root /Users/savvaniss/dev/personal/tradingengine \
+   --stream-root runtime/streams --market-topic market-events
+```
+
+Enable automatic signal-to-execution chaining in the same runtime:
+
+```bash
+python -m strategy_engine --mode control-plane \
+   --execution-enabled \
+   --execution-order-quantity 0.01 \
+   --execution-max-notional 1000
+```
+
+Control-plane runtime runs a background strategy supervisor loop by default, consuming market events from `runtime/streams/market-events.ndjson`.
+Disable it for API-only mode with:
+
+```bash
+python -m strategy_engine --mode control-plane --no-strategy-loop
+```
+
+The operator frontend polls control-plane APIs at `http://127.0.0.1:8081` by default and supports:
+- live health status
+- pause/resume by strategy id
+- emergency-stop trigger
+- paused strategy list and activity log
 
 Run reconciliation worker once (single cycle):
 

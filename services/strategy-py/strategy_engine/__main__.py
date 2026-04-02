@@ -1,7 +1,117 @@
+import argparse
+from decimal import Decimal
+from pathlib import Path
+import threading
+import time
+
 from .backtesting import run_backtest
+from .control_plane import ControlPlaneState, start_control_plane_server
+from .event_bus import NdjsonFileEventPublisher
+from .event_stream import FileTopicStreamBus
+from .exchange import InMemoryExchangeSimulator
+from .market_feed import consume_market_prices
+from .signal_execution import SignalExecutionConfig, execute_signals
+from .schema_runtime import RuntimeEventValidator
+from .strategy_supervisor import StrategySupervisor, make_deterministic_signal
+from .risk import PreTradeRiskConfig
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Strategy engine entrypoint")
+    parser.add_argument("--mode", choices=["backtest", "control-plane"], default="backtest")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8081)
+    parser.add_argument("--state-file", type=Path, default=Path("runtime/control-plane/state.json"))
+    parser.add_argument("--event-log", type=Path, default=Path("runtime/control-plane/events.ndjson"))
+    parser.add_argument("--contracts-root", type=Path, default=None)
+    parser.add_argument("--no-event-publish", action="store_true")
+    parser.add_argument("--strategy-loop-interval", type=float, default=1.0)
+    parser.add_argument("--no-strategy-loop", action="store_true")
+    parser.add_argument("--stream-root", type=Path, default=Path("runtime/streams"))
+    parser.add_argument("--market-topic", default="market-events")
+    parser.add_argument("--execution-enabled", action="store_true")
+    parser.add_argument("--execution-order-quantity", default="0.01")
+    parser.add_argument("--execution-max-notional", default="1000")
+    parser.add_argument("--execution-max-symbol-exposure", default="5000")
+    parser.add_argument("--execution-max-leverage", default="3")
+    parser.add_argument("--execution-max-slippage-bps", default="50")
+    args = parser.parse_args()
+
+    if args.mode == "control-plane":
+        publisher = None
+        if not args.no_event_publish:
+            validator = None
+            if args.contracts_root is not None:
+                validator = RuntimeEventValidator(args.contracts_root)
+            publisher = NdjsonFileEventPublisher(args.event_log, validator=validator)
+
+        supervisor = StrategySupervisor(event_publisher=publisher)
+        supervisor.register("momentum-btcusdt", "BTCUSDT", make_deterministic_signal)
+        supervisor.register("meanrev-ethusdt", "ETHUSDT", make_deterministic_signal)
+
+        execution_adapter = InMemoryExchangeSimulator()
+        execution_risk = PreTradeRiskConfig(
+            max_notional_per_order=Decimal(args.execution_max_notional),
+            max_symbol_exposure=Decimal(args.execution_max_symbol_exposure),
+            max_leverage=Decimal(args.execution_max_leverage),
+            max_slippage_bps=Decimal(args.execution_max_slippage_bps),
+        )
+        execution_cfg = SignalExecutionConfig(
+            default_order_quantity=Decimal(args.execution_order_quantity),
+            default_slippage_bps=Decimal("10"),
+            default_leverage_after_order=Decimal("1"),
+        )
+
+        state = ControlPlaneState.load(args.state_file, event_publisher=publisher)
+        state.on_pause = supervisor.pause_strategy
+        state.on_resume = supervisor.resume_strategy
+        state.on_emergency_stop = supervisor.emergency_stop
+
+        for strategy_id in state.paused_strategies:
+            supervisor.pause_strategy(strategy_id)
+        if state.emergency_stop_active:
+            supervisor.emergency_stop()
+
+        state.save()
+        server = start_control_plane_server(state, host=args.host, port=args.port)
+        print(f"strategy-py: control-plane listening on {args.host}:{args.port}")
+
+        stop_event = threading.Event()
+
+        def _loop() -> None:
+            bus = FileTopicStreamBus(args.stream_root)
+            offset = 0
+            while not stop_event.is_set():
+                batch = consume_market_prices(bus, topic=args.market_topic, offset=offset)
+                offset = batch.next_offset
+                if batch.prices_by_symbol:
+                    signals = supervisor.run_cycle(batch.prices_by_symbol)
+                    if args.execution_enabled and signals:
+                        execute_signals(
+                            signals=signals,
+                            adapter=execution_adapter,
+                            risk_config=execution_risk,
+                            exchange_name="SIMULATED",
+                            event_publisher=publisher,
+                            config=execution_cfg,
+                        )
+                time.sleep(args.strategy_loop_interval)
+
+        thread = None
+        if not args.no_strategy_loop:
+            thread = threading.Thread(target=_loop, name="strategy-supervisor-loop", daemon=True)
+            thread.start()
+
+        try:
+            server.thread.join()
+        except KeyboardInterrupt:
+            stop_event.set()
+            server.stop()
+            state.save()
+            if thread is not None:
+                thread.join(timeout=2)
+        return
+
     sample_events = [
         {"timestamp": 1, "price": 100.0},
         {"timestamp": 2, "price": 102.0},
