@@ -54,7 +54,20 @@ make check
 make terraform-plan
 ```
 
-5. Run infrastructure bootstrap (dry run):
+5. Run Terraform lint and security scans:
+
+```bash
+make terraform-lint
+make terraform-security
+```
+
+6. Run Terraform drift checks:
+
+```bash
+make terraform-drift
+```
+
+7. Run infrastructure bootstrap (dry run):
 
 ```bash
 ./scripts/bootstrap/bootstrap.sh --subscription-id <subscription-id> --dry-run

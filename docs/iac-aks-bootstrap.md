@@ -50,6 +50,15 @@ CI plan artifact behavior:
 - If ARM credentials are missing, plan steps are skipped and a skip marker artifact is published.
 - With credentials configured, environment `tfplan` artifacts are published for review.
 
+CI security gates:
+- GitHub Actions runs `tflint` and `tfsec` for `dev`, `stage`, and `prod`.
+- Azure DevOps runs a dedicated `Security` stage with `tflint` and `tfsec` for all environments.
+
+Scheduled drift detection:
+- GitHub Actions runs a nightly drift job for `dev`, `stage`, and `prod` (`03:17 UTC`) and publishes drift artifacts.
+- Azure DevOps runs a nightly drift stage for `dev`, `stage`, and `prod` (`03:17 UTC`) and publishes drift artifacts.
+- Drift is evaluated via `terraform plan -refresh-only -detailed-exitcode`.
+
 ## Provider Baseline
 
 - Environments are pinned to `hashicorp/azurerm ~> 4.46` for AVM compatibility.
@@ -89,6 +98,13 @@ Production API hardening:
 
 Local plan command:
 - `make terraform-plan`
+
+Local security commands:
+- `make terraform-lint`
+- `make terraform-security`
+
+Local drift command:
+- `make terraform-drift`
 
 ## Module Strategy
 
