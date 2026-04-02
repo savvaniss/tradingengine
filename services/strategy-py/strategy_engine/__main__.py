@@ -36,6 +36,7 @@ def main() -> None:
     parser.add_argument("--execution-max-symbol-exposure", default="5000")
     parser.add_argument("--execution-max-leverage", default="3")
     parser.add_argument("--execution-max-slippage-bps", default="50")
+    parser.add_argument("--telemetry-initial-cash", default="100000")
     args = parser.parse_args()
 
     if args.mode == "control-plane":
@@ -64,7 +65,7 @@ def main() -> None:
         )
 
         state = ControlPlaneState.load(args.state_file, event_publisher=publisher)
-        telemetry = RuntimeTelemetry()
+        telemetry = RuntimeTelemetry(initial_cash=float(args.telemetry_initial_cash))
         state.telemetry_provider = telemetry.snapshot
         state.on_pause = supervisor.pause_strategy
         state.on_resume = supervisor.resume_strategy
@@ -104,6 +105,23 @@ def main() -> None:
                         accepted = sum(1 for item in outcomes if item.accepted)
                         blocked = attempts - accepted
                         telemetry.add_execution_outcomes(attempts, accepted, blocked)
+                        for signal, outcome in zip(signals, outcomes):
+                            if not outcome.accepted:
+                                continue
+                            side = signal.get("side")
+                            symbol = signal.get("symbol")
+                            features = signal.get("features", {})
+                            price_raw = features.get("price") if isinstance(features, dict) else None
+                            if not isinstance(side, str) or not isinstance(symbol, str):
+                                continue
+                            if not isinstance(price_raw, (int, float)):
+                                continue
+                            telemetry.record_execution_fill(
+                                symbol=symbol,
+                                side=side,
+                                quantity=float(execution_cfg.default_order_quantity),
+                                price=float(price_raw),
+                            )
                 time.sleep(args.strategy_loop_interval)
 
         thread = None

@@ -232,6 +232,8 @@
           <div class="metric">Paused Strategies: <span id="pausedCount" class="ok">0</span></div>
           <div class="metric">Signals: <span id="signalCount" class="ok">0</span></div>
           <div class="metric">Exec Accepted: <span id="execAccepted" class="ok">0</span></div>
+          <div class="metric">Portfolio Equity: <span id="portfolioEquity" class="ok">0.00</span></div>
+          <div class="metric">Portfolio Cash: <span id="portfolioCash" class="ok">0.00</span></div>
         </div>
 
         <div class="section">
@@ -270,6 +272,10 @@
               <div class="chart-title">ETHUSDT</div>
               <svg viewBox="0 0 300 80" preserveAspectRatio="none"><polyline id="ethLine" class="line" points="" /></svg>
             </div>
+            <div class="chart">
+              <div class="chart-title">Portfolio Equity</div>
+              <svg viewBox="0 0 300 80" preserveAspectRatio="none"><polyline id="equityLine" class="line" points="" /></svg>
+            </div>
           </div>
         </div>
       </aside>
@@ -285,11 +291,14 @@
       const activityLogEl = document.getElementById("activityLog");
       const signalCountEl = document.getElementById("signalCount");
       const execAcceptedEl = document.getElementById("execAccepted");
+      const portfolioEquityEl = document.getElementById("portfolioEquity");
+      const portfolioCashEl = document.getElementById("portfolioCash");
       const healthDot = document.getElementById("healthDot");
       const healthText = document.getElementById("healthText");
       const strategyIdEl = document.getElementById("strategyId");
       const btcLineEl = document.getElementById("btcLine");
       const ethLineEl = document.getElementById("ethLine");
+      const equityLineEl = document.getElementById("equityLine");
 
       apiBaseEl.textContent = base;
 
@@ -332,9 +341,20 @@
 
           signalCountEl.textContent = String(telemetry.signal_count || 0);
           execAcceptedEl.textContent = String((telemetry.execution && telemetry.execution.accepted) || 0);
+          portfolioEquityEl.textContent = formatNumber((telemetry.portfolio && telemetry.portfolio.equity) || 0);
+          portfolioCashEl.textContent = formatNumber((telemetry.portfolio && telemetry.portfolio.cash) || 0);
 
-          renderLine(btcLineEl, telemetry.market_history && telemetry.market_history.BTCUSDT ? telemetry.market_history.BTCUSDT : []);
-          renderLine(ethLineEl, telemetry.market_history && telemetry.market_history.ETHUSDT ? telemetry.market_history.ETHUSDT : []);
+          renderLine(
+            btcLineEl,
+            telemetry.market_history && telemetry.market_history.BTCUSDT ? telemetry.market_history.BTCUSDT : [],
+            "price",
+          );
+          renderLine(
+            ethLineEl,
+            telemetry.market_history && telemetry.market_history.ETHUSDT ? telemetry.market_history.ETHUSDT : [],
+            "price",
+          );
+          renderLine(equityLineEl, telemetry.equity_history || [], "equity");
 
           healthDot.classList.toggle("stop", active);
           healthText.textContent = active ? "Emergency stop active" : "Healthy";
@@ -346,13 +366,13 @@
         }
       }
 
-      function renderLine(el, series) {
+      function renderLine(el, series, field) {
         if (!series || !series.length) {
           el.setAttribute("points", "");
           return;
         }
 
-        const values = series.map((x) => Number(x.price));
+        const values = series.map((x) => Number(x[field]));
         const min = Math.min(...values);
         const max = Math.max(...values);
         const span = Math.max(0.000001, max - min);
@@ -362,6 +382,10 @@
           return `${x.toFixed(2)},${y.toFixed(2)}`;
         });
         el.setAttribute("points", points.join(" "));
+      }
+
+      function formatNumber(value) {
+        return Number(value).toFixed(2);
       }
 
       document.getElementById("pauseBtn").addEventListener("click", async () => {

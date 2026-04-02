@@ -80,7 +80,11 @@ def test_control_plane_http_not_found() -> None:
 
 def test_control_plane_http_telemetry_provider() -> None:
     state = ControlPlaneState()
-    state.telemetry_provider = lambda: {"signal_count": 12}
+    state.telemetry_provider = lambda: {
+        "signal_count": 12,
+        "portfolio": {"cash": 1000.0, "equity": 1000.0, "positions": {}},
+        "equity_history": [{"t": "2026-01-01T00:00:00+00:00", "equity": 1000.0, "cash": 1000.0}],
+    }
     server = start_control_plane_server(state, host="127.0.0.1", port=0)
     host, port = server.server.server_address
     base = f"http://{host}:{port}"
@@ -89,5 +93,7 @@ def test_control_plane_http_telemetry_provider() -> None:
         code, payload = _json_get(f"{base}/telemetry")
         assert code == 200
         assert payload["signal_count"] == 12
+        assert payload["portfolio"]["cash"] == 1000.0
+        assert payload["equity_history"][0]["equity"] == 1000.0
     finally:
         server.stop()

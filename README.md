@@ -144,7 +144,8 @@ Enable automatic signal-to-execution chaining in the same runtime:
 python -m strategy_engine --mode control-plane \
    --execution-enabled \
    --execution-order-quantity 0.01 \
-   --execution-max-notional 1000
+   --execution-max-notional 1000 \
+   --telemetry-initial-cash 100000
 ```
 
 Control-plane runtime runs a background strategy supervisor loop by default, consuming market events from `runtime/streams/market-events.ndjson`.
@@ -159,6 +160,12 @@ The operator frontend polls control-plane APIs at `http://127.0.0.1:8081` by def
 - pause/resume by strategy id
 - emergency-stop trigger
 - paused strategy list and activity log
+- market history charts for BTCUSDT and ETHUSDT
+- portfolio cash/equity metrics with live equity curve
+
+Telemetry endpoint exposed by control-plane runtime:
+
+- `GET /telemetry`: market snapshots, signal counters, execution counters, and portfolio/equity history
 
 Run reconciliation worker once (single cycle):
 

@@ -26,3 +26,16 @@ def test_runtime_telemetry_history_is_bounded() -> None:
     assert len(history) == 2
     assert history[0]["price"] == 2.0
     assert history[1]["price"] == 3.0
+
+
+def test_runtime_telemetry_tracks_equity_curve() -> None:
+    telemetry = RuntimeTelemetry(initial_cash=1000.0, max_points_per_symbol=10)
+    telemetry.record_execution_fill(symbol="BTCUSDT", side="BUY", quantity=1.0, price=100.0)
+    telemetry.update_market_prices({"BTCUSDT": 110.0})
+    telemetry.record_execution_fill(symbol="BTCUSDT", side="SELL", quantity=0.5, price=120.0)
+
+    snap = telemetry.snapshot()
+    assert snap["portfolio"]["cash"] == 960.0
+    assert snap["portfolio"]["positions"]["BTCUSDT"] == 0.5
+    assert snap["portfolio"]["equity"] == 1020.0
+    assert len(snap["equity_history"]) >= 3
