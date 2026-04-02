@@ -14,6 +14,7 @@ from .signal_execution import SignalExecutionConfig, execute_signals
 from .schema_runtime import RuntimeEventValidator
 from .strategy_supervisor import StrategySupervisor, make_deterministic_signal
 from .telemetry import RuntimeTelemetry
+from .telemetry_history import TelemetryHistoryStore
 from .risk import PreTradeRiskConfig
 
 
@@ -37,6 +38,11 @@ def main() -> None:
     parser.add_argument("--execution-max-leverage", default="3")
     parser.add_argument("--execution-max-slippage-bps", default="50")
     parser.add_argument("--telemetry-initial-cash", default="100000")
+    parser.add_argument(
+        "--telemetry-history-file",
+        type=Path,
+        default=Path("runtime/control-plane/telemetry-history.ndjson"),
+    )
     args = parser.parse_args()
 
     if args.mode == "control-plane":
@@ -66,7 +72,10 @@ def main() -> None:
 
         state = ControlPlaneState.load(args.state_file, event_publisher=publisher)
         telemetry = RuntimeTelemetry(initial_cash=float(args.telemetry_initial_cash))
+        history_store = TelemetryHistoryStore(args.telemetry_history_file)
         state.telemetry_provider = telemetry.snapshot
+        state.telemetry_history_provider = history_store.read
+        state.telemetry_analytics_provider = history_store.analytics
         state.on_pause = supervisor.pause_strategy
         state.on_resume = supervisor.resume_strategy
         state.on_emergency_stop = supervisor.emergency_stop
@@ -77,6 +86,7 @@ def main() -> None:
             supervisor.emergency_stop()
 
         state.save()
+        history_store.append(telemetry.snapshot())
         server = start_control_plane_server(state, host=args.host, port=args.port)
         print(f"strategy-py: control-plane listening on {args.host}:{args.port}")
 
@@ -116,12 +126,17 @@ def main() -> None:
                                 continue
                             if not isinstance(price_raw, (int, float)):
                                 continue
+                            strategy_id = signal.get("strategy_id")
+                            if not isinstance(strategy_id, str):
+                                strategy_id = None
                             telemetry.record_execution_fill(
                                 symbol=symbol,
                                 side=side,
                                 quantity=float(execution_cfg.default_order_quantity),
                                 price=float(price_raw),
+                                strategy_id=strategy_id,
                             )
+                    history_store.append(telemetry.snapshot())
                 time.sleep(args.strategy_loop_interval)
 
         thread = None

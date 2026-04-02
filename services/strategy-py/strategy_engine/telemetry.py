@@ -25,6 +25,7 @@ class RuntimeTelemetry:
     _cash: float = field(init=False)
     _equity_latest: float = field(init=False)
     _equity_history: list[dict[str, Any]] = field(default_factory=list)
+    _strategy_state: dict[str, dict[str, Any]] = field(default_factory=dict)
     _last_updated: str = field(default_factory=_now_iso)
 
     def __post_init__(self) -> None:
@@ -60,7 +61,14 @@ class RuntimeTelemetry:
             self._execution_blocked += max(0, blocked)
             self._last_updated = _now_iso()
 
-    def record_execution_fill(self, symbol: str, side: str, quantity: float, price: float) -> None:
+    def record_execution_fill(
+        self,
+        symbol: str,
+        side: str,
+        quantity: float,
+        price: float,
+        strategy_id: str | None = None,
+    ) -> None:
         if quantity <= 0 or price <= 0:
             return
         if side not in {"BUY", "SELL"}:
@@ -72,6 +80,11 @@ class RuntimeTelemetry:
             self._positions[symbol] = self._positions.get(symbol, 0.0) + signed_qty
             self._cash -= signed_qty * price
             self._market_latest[symbol] = float(price)
+            if strategy_id:
+                state = self._strategy_state.setdefault(strategy_id, {"cash": 0.0, "positions": {}})
+                state_positions = state["positions"]
+                state_positions[symbol] = float(state_positions.get(symbol, 0.0)) + signed_qty
+                state["cash"] = float(state["cash"]) - signed_qty * price
             self._last_updated = ts
             self._append_equity(ts)
 
@@ -87,6 +100,38 @@ class RuntimeTelemetry:
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
             history_copy = {k: list(v) for k, v in self._market_history.items()}
+            peak_equity = self.initial_cash
+            max_drawdown = 0.0
+            for item in self._equity_history:
+                equity = float(item["equity"])
+                if equity > peak_equity:
+                    peak_equity = equity
+                if peak_equity > 0:
+                    drawdown = ((equity - peak_equity) / peak_equity) * 100.0
+                    if drawdown < max_drawdown:
+                        max_drawdown = drawdown
+
+            current_drawdown = 0.0
+            if peak_equity > 0:
+                current_drawdown = ((self._equity_latest - peak_equity) / peak_equity) * 100.0
+
+            strategy_rows: list[dict[str, Any]] = []
+            for strategy_id in sorted(self._strategy_state.keys()):
+                state = self._strategy_state[strategy_id]
+                cash = float(state["cash"])
+                positions = dict(state["positions"])
+                equity = cash
+                for symbol, qty in positions.items():
+                    equity += float(qty) * self._market_latest.get(symbol, 0.0)
+                strategy_rows.append(
+                    {
+                        "strategy_id": strategy_id,
+                        "equity": equity,
+                        "cash": cash,
+                        "positions": positions,
+                    }
+                )
+
             return {
                 "last_updated": self._last_updated,
                 "market_latest": dict(self._market_latest),
@@ -103,4 +148,9 @@ class RuntimeTelemetry:
                     "positions": dict(self._positions),
                 },
                 "equity_history": list(self._equity_history),
+                "drawdown": {
+                    "current_pct": current_drawdown,
+                    "max_pct": max_drawdown,
+                },
+                "strategy_pnl": strategy_rows,
             }

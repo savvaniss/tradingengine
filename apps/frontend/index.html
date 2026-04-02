@@ -188,6 +188,35 @@
         gap: 10px;
       }
 
+      .analytics-grid {
+        margin-top: 10px;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+
+      .analytics-controls {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 10px;
+        margin-top: 8px;
+      }
+
+      .analytics-controls select {
+        width: 100%;
+        background: #0a1220;
+        color: var(--text);
+        border: 1px solid #29435c;
+        border-radius: 10px;
+        padding: 10px;
+        font-family: "IBM Plex Mono", monospace;
+      }
+
+      .btn-refresh {
+        background: #395a77;
+        color: white;
+      }
+
       .chart {
         border: 1px solid #29435c;
         border-radius: 10px;
@@ -213,6 +242,12 @@
         stroke-width: 2;
       }
 
+      .line-alt {
+        fill: none;
+        stroke: var(--amber);
+        stroke-width: 2;
+      }
+
       @media (max-width: 900px) {
         .layout { grid-template-columns: 1fr; }
         .metrics { grid-template-columns: 1fr; }
@@ -234,6 +269,33 @@
           <div class="metric">Exec Accepted: <span id="execAccepted" class="ok">0</span></div>
           <div class="metric">Portfolio Equity: <span id="portfolioEquity" class="ok">0.00</span></div>
           <div class="metric">Portfolio Cash: <span id="portfolioCash" class="ok">0.00</span></div>
+          <div class="metric">Current Drawdown %: <span id="ddCurrent" class="warn">0.00</span></div>
+          <div class="metric">Max Drawdown %: <span id="ddMax" class="warn">0.00</span></div>
+        </div>
+
+        <div class="section">
+          <label>Replay Analytics Window</label>
+          <div class="analytics-controls">
+            <select id="analyticsLimit">
+              <option value="50">Last 50 points</option>
+              <option value="100" selected>Last 100 points</option>
+              <option value="200">Last 200 points</option>
+              <option value="500">Last 500 points</option>
+            </select>
+            <button class="btn-refresh" id="analyticsRefreshBtn">Refresh Analytics</button>
+          </div>
+          <div class="analytics-grid">
+            <div class="metric">Window Points: <span id="analyticsPoints" class="ok">0</span></div>
+            <div class="metric">Window Return %: <span id="analyticsReturn" class="ok">0.00</span></div>
+            <div class="metric">Window Max DD %: <span id="analyticsMaxDd" class="warn">0.00</span></div>
+            <div class="metric">Window Duration s: <span id="analyticsDuration" class="ok">0</span></div>
+          </div>
+          <div class="charts">
+            <div class="chart">
+              <div class="chart-title">Replay Equity Trend (Window)</div>
+              <svg viewBox="0 0 300 80" preserveAspectRatio="none"><polyline id="analyticsEquityLine" class="line-alt" points="" /></svg>
+            </div>
+          </div>
         </div>
 
         <div class="section">
@@ -259,6 +321,11 @@
         <div class="section">
           <label>Activity Log</label>
           <div class="log" id="activityLog"></div>
+        </div>
+
+        <div class="section">
+          <label>Strategy PnL Attribution</label>
+          <div class="list" id="strategyPnlList">none</div>
         </div>
 
         <div class="section">
@@ -293,12 +360,21 @@
       const execAcceptedEl = document.getElementById("execAccepted");
       const portfolioEquityEl = document.getElementById("portfolioEquity");
       const portfolioCashEl = document.getElementById("portfolioCash");
+      const ddCurrentEl = document.getElementById("ddCurrent");
+      const ddMaxEl = document.getElementById("ddMax");
       const healthDot = document.getElementById("healthDot");
       const healthText = document.getElementById("healthText");
       const strategyIdEl = document.getElementById("strategyId");
+      const strategyPnlListEl = document.getElementById("strategyPnlList");
       const btcLineEl = document.getElementById("btcLine");
       const ethLineEl = document.getElementById("ethLine");
       const equityLineEl = document.getElementById("equityLine");
+      const analyticsLimitEl = document.getElementById("analyticsLimit");
+      const analyticsPointsEl = document.getElementById("analyticsPoints");
+      const analyticsReturnEl = document.getElementById("analyticsReturn");
+      const analyticsMaxDdEl = document.getElementById("analyticsMaxDd");
+      const analyticsDurationEl = document.getElementById("analyticsDuration");
+      const analyticsEquityLineEl = document.getElementById("analyticsEquityLine");
 
       apiBaseEl.textContent = base;
 
@@ -343,6 +419,9 @@
           execAcceptedEl.textContent = String((telemetry.execution && telemetry.execution.accepted) || 0);
           portfolioEquityEl.textContent = formatNumber((telemetry.portfolio && telemetry.portfolio.equity) || 0);
           portfolioCashEl.textContent = formatNumber((telemetry.portfolio && telemetry.portfolio.cash) || 0);
+          ddCurrentEl.textContent = formatNumber((telemetry.drawdown && telemetry.drawdown.current_pct) || 0);
+          ddMaxEl.textContent = formatNumber((telemetry.drawdown && telemetry.drawdown.max_pct) || 0);
+          renderStrategyPnl(telemetry.strategy_pnl || []);
 
           renderLine(
             btcLineEl,
@@ -355,6 +434,7 @@
             "price",
           );
           renderLine(equityLineEl, telemetry.equity_history || [], "equity");
+          await refreshAnalytics();
 
           healthDot.classList.toggle("stop", active);
           healthText.textContent = active ? "Emergency stop active" : "Healthy";
@@ -364,6 +444,30 @@
           healthDot.classList.add("stop");
           healthText.textContent = "Control plane unreachable";
         }
+      }
+
+      async function refreshAnalytics() {
+        const limit = Number(analyticsLimitEl.value || 100);
+        const [analyticsRes, historyRes] = await Promise.all([
+          fetch(base + `/telemetry/analytics?limit=${encodeURIComponent(String(limit))}`),
+          fetch(base + `/telemetry/history?limit=${encodeURIComponent(String(limit))}`),
+        ]);
+        const analytics = await analyticsRes.json();
+        const history = await historyRes.json();
+
+        analyticsPointsEl.textContent = String(analytics.points || 0);
+        analyticsReturnEl.textContent = formatNumber(analytics.return_pct || 0);
+        analyticsMaxDdEl.textContent = formatNumber(analytics.max_drawdown_pct || 0);
+        analyticsDurationEl.textContent = String(Math.round(Number(analytics.duration_seconds || 0)));
+
+        const rows = Array.isArray(history.items) ? history.items : [];
+        const equitySeries = rows
+          .map((row) => {
+            const portfolio = row && row.portfolio ? row.portfolio : {};
+            return { equity: Number(portfolio.equity || 0) };
+          })
+          .filter((row) => Number.isFinite(row.equity));
+        renderLine(analyticsEquityLineEl, equitySeries, "equity");
       }
 
       function renderLine(el, series, field) {
@@ -388,6 +492,17 @@
         return Number(value).toFixed(2);
       }
 
+      function renderStrategyPnl(items) {
+        if (!items.length) {
+          strategyPnlListEl.textContent = "none";
+          return;
+        }
+        const lines = [...items]
+          .sort((a, b) => Number(b.equity || 0) - Number(a.equity || 0))
+          .map((item) => `${item.strategy_id} pnl=${formatNumber(item.equity || 0)} cash=${formatNumber(item.cash || 0)}`);
+        strategyPnlListEl.textContent = lines.join("\n");
+      }
+
       document.getElementById("pauseBtn").addEventListener("click", async () => {
         const id = strategyIdEl.value.trim();
         if (!id) return;
@@ -408,6 +523,14 @@
         const out = await post("/system/emergency-stop");
         log(`emergency-stop -> ${out.status} state=${out.body.state}`);
         await refresh();
+      });
+
+      document.getElementById("analyticsRefreshBtn").addEventListener("click", async () => {
+        await refreshAnalytics();
+      });
+
+      analyticsLimitEl.addEventListener("change", async () => {
+        await refreshAnalytics();
       });
 
       refresh();

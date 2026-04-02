@@ -39,6 +39,43 @@ services:
     ports:
       - "9100:9100"
 
+  market-recorder:
+    build:
+      context: ./services/strategy-py
+      dockerfile: Dockerfile
+    command:
+      [
+        "python",
+        "-m",
+        "strategy_engine.market_recorder",
+        "--symbol",
+        "BTCUSDT",
+        "--interval",
+        "1m",
+        "--poll-seconds",
+        "30",
+        "--health-port",
+        "9200",
+        "--retention-days",
+        "90",
+        "--retention-prune-every-cycles",
+        "120",
+        "--compact-every-cycles",
+        "240",
+        "--data-root",
+        "/runtime/market-data",
+        "--state-file",
+        "/runtime/market-data/recorder-state.json"
+      ]
+    volumes:
+      - ./services/strategy-py/strategy_engine:/app/strategy_engine
+      - ./runtime/market-data:/runtime/market-data
+    environment:
+      - PYTHONUNBUFFERED=1
+    profiles: ["workers"]
+    ports:
+      - "9200:9200"
+
   market-data-rs:
     build:
       context: ./services/market-data-rs

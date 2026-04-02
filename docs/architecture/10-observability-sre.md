@@ -6,6 +6,17 @@
 2. Logs: structured JSON with trace context.
 3. Traces: request and event flow across services.
 
+## Historical Market Data Retention
+
+- Real market data can be captured from exchange public kline APIs into local NDJSON storage.
+- Data is partitioned by symbol and UTC day to support month-scale datasets.
+- Recorded datasets are replayable through the same deterministic backtesting runtime.
+- Continuous recorder loop persists a cursor state file and resumes from last offset after restart.
+- Recorder exposes `/health` and `/metrics` endpoints for ingestion observability.
+- Stale-ingestion detection flags degraded health when no writes occur within threshold.
+- Retention policy prunes old daily partitions by age (`retention-days`).
+- Compaction policy deduplicates same-timestamp points in active day partitions.
+
 ## Control-Plane Telemetry Surface
 
 The strategy runtime exposes operator telemetry at `GET /telemetry`.
@@ -18,20 +29,25 @@ Primary fields:
 - `execution`: accepted/blocked execution counters.
 - `portfolio`: mark-to-market portfolio snapshot (`cash`, `equity`, `positions`).
 - `equity_history`: bounded equity curve for live operator monitoring.
+- `drawdown`: current and max drawdown percentages derived from equity history.
+- `strategy_pnl`: per-strategy attributed PnL/equity snapshots.
 
 Telemetry collection characteristics:
 
 - In-process, thread-safe aggregation.
 - Bounded history windows to cap memory.
 - No external telemetry dependency required for local control-plane operation.
+- Snapshot persistence to NDJSON for post-run replay and audit analytics.
 
 ## Runtime Health Model
 
 - `GET /health`: liveness and emergency-stop state.
 - `GET /strategies`: paused/active strategy supervisory state.
 - `GET /telemetry`: market, execution, and portfolio runtime state.
+- `GET /telemetry/history`: persisted telemetry snapshot history.
+- `GET /telemetry/analytics`: replay analytics over persisted snapshots.
 
-These three endpoints are the minimum operator observability contract for local and non-production deployments.
+These endpoints form the minimum operator observability contract for local and non-production deployments.
 
 ## SLO Set
 
@@ -60,3 +76,6 @@ These three endpoints are the minimum operator observability contract for local 
 - Strategy supervision dashboard: pause/resume counts and emergency-stop state.
 - Execution gate dashboard: attempts, accepted, blocked, and reason distribution.
 - Portfolio dashboard: live equity curve, cash, and symbol position inventory.
+- Strategy attribution dashboard: top/bottom strategy PnL and contribution drift.
+- Replay analytics dashboard: selectable telemetry window with return and drawdown summaries.
+- Replay trend dashboard: windowed equity chart rendered from persisted telemetry history.

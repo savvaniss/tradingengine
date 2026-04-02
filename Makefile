@@ -1,4 +1,4 @@
-.PHONY: check test terraform-check terraform-lint terraform-security terraform-plan terraform-plan-dev terraform-plan-stage terraform-plan-prod terraform-drift terraform-drift-dev terraform-drift-stage terraform-drift-prod contracts-check replay-example replay-with-events compose-up compose-down worker-once worker-loop
+.PHONY: check test terraform-check terraform-lint terraform-security terraform-plan terraform-plan-dev terraform-plan-stage terraform-plan-prod terraform-drift terraform-drift-dev terraform-drift-stage terraform-drift-prod contracts-check replay-example replay-with-events compose-up compose-down worker-once worker-loop record-market-data backtest-recorded-data market-recorder-loop
 
 check: terraform-check contracts-check test
 
@@ -72,3 +72,12 @@ worker-once:
 
 worker-loop:
 	@/Users/savvaniss/dev/personal/tradingengine/.venv/bin/python -m strategy_engine.worker --interval-seconds 2 --contracts-root /Users/savvaniss/dev/personal/tradingengine --state-file /Users/savvaniss/dev/personal/tradingengine/runtime/reconciliation/state.json --health-port 9100
+
+record-market-data:
+	@/Users/savvaniss/dev/personal/tradingengine/.venv/bin/python scripts/record_market_data.py --symbol BTCUSDT --interval 1m --start-utc 2026-01-01T00:00:00+00:00 --end-utc 2026-02-01T00:00:00+00:00
+
+backtest-recorded-data:
+	@/Users/savvaniss/dev/personal/tradingengine/.venv/bin/python scripts/backtest_recorded_data.py --symbol BTCUSDT --start-utc 2026-01-01T00:00:00+00:00 --end-utc 2026-02-01T00:00:00+00:00 --initial-cash 1000
+
+market-recorder-loop:
+	@/Users/savvaniss/dev/personal/tradingengine/.venv/bin/python -m strategy_engine.market_recorder --symbol BTCUSDT --interval 1m --poll-seconds 30 --health-port 9200 --retention-days 90 --retention-prune-every-cycles 120 --compact-every-cycles 240 --data-root /Users/savvaniss/dev/personal/tradingengine/runtime/market-data --state-file /Users/savvaniss/dev/personal/tradingengine/runtime/market-data/recorder-state.json

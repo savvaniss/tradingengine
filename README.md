@@ -145,7 +145,8 @@ python -m strategy_engine --mode control-plane \
    --execution-enabled \
    --execution-order-quantity 0.01 \
    --execution-max-notional 1000 \
-   --telemetry-initial-cash 100000
+   --telemetry-initial-cash 100000 \
+   --telemetry-history-file runtime/control-plane/telemetry-history.ndjson
 ```
 
 Control-plane runtime runs a background strategy supervisor loop by default, consuming market events from `runtime/streams/market-events.ndjson`.
@@ -162,10 +163,78 @@ The operator frontend polls control-plane APIs at `http://127.0.0.1:8081` by def
 - paused strategy list and activity log
 - market history charts for BTCUSDT and ETHUSDT
 - portfolio cash/equity metrics with live equity curve
+- replay analytics window selector (50/100/200/500 points)
+- endpoint-backed analytics cards (return %, max drawdown %, duration)
+- replay equity trend chart sourced from persisted telemetry history
 
 Telemetry endpoint exposed by control-plane runtime:
 
 - `GET /telemetry`: market snapshots, signal counters, execution counters, and portfolio/equity history
+- `GET /telemetry/history?limit=200`: persisted telemetry snapshots (NDJSON-backed)
+- `GET /telemetry/analytics?limit=200`: replayable summary metrics (`return_pct`, `max_drawdown_pct`, `duration_seconds`)
+
+## Real Market Data Recording (1+ Month)
+
+Record Binance spot klines into a daily-partitioned NDJSON store:
+
+```bash
+python scripts/record_market_data.py \
+   --data-root runtime/market-data \
+   --symbol BTCUSDT \
+   --interval 1m \
+   --start-utc 2026-01-01T00:00:00+00:00 \
+   --end-utc 2026-02-01T00:00:00+00:00
+```
+
+Run backtest directly from recorded range:
+
+```bash
+python scripts/backtest_recorded_data.py \
+   --data-root runtime/market-data \
+   --symbol BTCUSDT \
+   --start-utc 2026-01-01T00:00:00+00:00 \
+   --end-utc 2026-02-01T00:00:00+00:00 \
+   --initial-cash 1000
+```
+
+Storage model:
+
+- Daily partitions per symbol under `runtime/market-data/<SYMBOL>/YYYY-MM-DD.ndjson`
+- Append-only NDJSON points (`timestamp`, `price`, `symbol`, `source`)
+- Suitable for multi-week and multi-month retention windows
+
+Run continuous recorder loop (resumable cursor state):
+
+```bash
+python -m strategy_engine.market_recorder \
+   --symbol BTCUSDT \
+   --interval 1m \
+   --poll-seconds 30 \
+   --health-port 9200 \
+   --stale-threshold-seconds 300 \
+   --retention-days 90 \
+   --retention-prune-every-cycles 120 \
+   --compact-every-cycles 240 \
+   --data-root runtime/market-data \
+   --state-file runtime/market-data/recorder-state.json
+```
+
+Run recorder as containerized worker:
+
+```bash
+docker compose --profile workers up --build market-recorder
+```
+
+Recorder HTTP endpoints:
+
+- `GET /health`: recorder status, stale flag, write counts, cursor, and error count
+- `GET /metrics`: Prometheus metrics including stale gauge and error counter
+
+Retention/compaction policy controls:
+
+- `--retention-days`: keep only recent day partitions (per symbol)
+- `--retention-prune-every-cycles`: prune cadence in recorder cycles
+- `--compact-every-cycles`: deduplicate current day partition by timestamp
 
 Run reconciliation worker once (single cycle):
 

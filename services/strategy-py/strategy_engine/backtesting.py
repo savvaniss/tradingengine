@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
+from pathlib import Path
 
+from .recorded_market_data import RecordedMarketDataStore
 from .replay import ReplayConfig, run_replay
 
 
@@ -32,3 +34,16 @@ def run_backtest(events: list[dict], initial_cash: float) -> BacktestResult:
         trades_executed=replay_result.trades_executed,
         result_hash=replay_result.result_hash,
     )
+
+
+def run_backtest_from_recorded_data(
+    *,
+    data_root: Path,
+    symbol: str,
+    start_ms: int,
+    end_ms: int,
+    initial_cash: float,
+) -> BacktestResult:
+    store = RecordedMarketDataStore(data_root)
+    events = store.load_range(symbol=symbol, start_ms=start_ms, end_ms=end_ms)
+    return run_backtest(events, initial_cash=initial_cash)

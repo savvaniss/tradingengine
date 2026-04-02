@@ -8,6 +8,7 @@ import json
 import re
 import threading
 import uuid
+from urllib.parse import parse_qs, urlsplit
 from typing import Callable
 
 from .event_bus import EventPublisher
@@ -27,6 +28,8 @@ class ControlPlaneState:
     on_resume: Callable[[str], None] | None = None
     on_emergency_stop: Callable[[], None] | None = None
     telemetry_provider: Callable[[], dict[str, object]] | None = None
+    telemetry_history_provider: Callable[[int], list[dict[str, object]]] | None = None
+    telemetry_analytics_provider: Callable[[int], dict[str, object]] | None = None
 
     @staticmethod
     def load(path: Path, event_publisher: EventPublisher | None = None) -> "ControlPlaneState":
@@ -199,14 +202,41 @@ def _build_handler(state: ControlPlaneState) -> type[BaseHTTPRequestHandler]:
             self.end_headers()
 
         def do_GET(self) -> None:  # noqa: N802
-            if self.path == "/health":
+            parsed = urlsplit(self.path)
+            path = parsed.path
+            query = parse_qs(parsed.query)
+
+            if path == "/health":
                 self._respond(200, state.health_payload())
                 return
-            if self.path == "/strategies":
+            if path == "/strategies":
                 self._respond(200, state.strategies_payload())
                 return
-            if self.path == "/telemetry":
+            if path == "/telemetry":
                 payload = state.telemetry_provider() if state.telemetry_provider is not None else {}
+                self._respond(200, payload)
+                return
+            if path == "/telemetry/history":
+                limit = _query_limit(query)
+                payload = (
+                    state.telemetry_history_provider(limit)
+                    if state.telemetry_history_provider is not None
+                    else []
+                )
+                self._respond(200, {"items": payload})
+                return
+            if path == "/telemetry/analytics":
+                limit = _query_limit(query)
+                payload = (
+                    state.telemetry_analytics_provider(limit)
+                    if state.telemetry_analytics_provider is not None
+                    else {
+                        "points": 0,
+                        "return_pct": 0.0,
+                        "max_drawdown_pct": 0.0,
+                        "duration_seconds": 0.0,
+                    }
+                )
                 self._respond(200, payload)
                 return
             self._respond(404, {"error": "not_found"})
@@ -243,3 +273,15 @@ def start_control_plane_server(
     thread = threading.Thread(target=server.serve_forever, name="control-plane", daemon=True)
     thread.start()
     return ControlPlaneServer(server=server, thread=thread)
+
+
+def _query_limit(query: dict[str, list[str]]) -> int:
+    values = query.get("limit")
+    if not values:
+        return 200
+    raw = values[0]
+    try:
+        parsed = int(raw)
+    except ValueError:
+        return 200
+    return min(max(parsed, 1), 10000)

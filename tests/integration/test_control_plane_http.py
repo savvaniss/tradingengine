@@ -97,3 +97,32 @@ def test_control_plane_http_telemetry_provider() -> None:
         assert payload["equity_history"][0]["equity"] == 1000.0
     finally:
         server.stop()
+
+
+def test_control_plane_http_telemetry_history_and_analytics() -> None:
+    state = ControlPlaneState()
+    state.telemetry_history_provider = lambda limit: [
+        {"last_updated": "2026-01-01T00:00:00+00:00", "portfolio": {"equity": 1000.0}}
+    ][:limit]
+    state.telemetry_analytics_provider = lambda limit: {
+        "points": limit,
+        "return_pct": 2.0,
+        "max_drawdown_pct": -1.0,
+        "duration_seconds": 30.0,
+    }
+    server = start_control_plane_server(state, host="127.0.0.1", port=0)
+    host, port = server.server.server_address
+    base = f"http://{host}:{port}"
+
+    try:
+        code, history_payload = _json_get(f"{base}/telemetry/history?limit=1")
+        assert code == 200
+        assert len(history_payload["items"]) == 1
+        assert history_payload["items"][0]["portfolio"]["equity"] == 1000.0
+
+        code, analytics_payload = _json_get(f"{base}/telemetry/analytics?limit=2")
+        assert code == 200
+        assert analytics_payload["points"] == 2
+        assert analytics_payload["return_pct"] == 2.0
+    finally:
+        server.stop()
